@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 
 // ─── Worn All-Star Palette ────────────────────────────────────────────────
 const C = {
@@ -7,8 +7,10 @@ const C = {
   bgDeep:  "#181E24",
   cream:   "#F4E8C1",
   tan:     "#D2B48C",
-  red:     "#E13054",
-  blue:    "#6C8EAD",
+  red:     "#DD2F52",   // backgrounds, dots, borders (a hair darker so white text on it passes WCAG AA)
+  blue:    "#6C8EAD",   // backgrounds, dots, borders
+  redText: "#EC7B92",   // red/blue used as TEXT: lightened just enough for 4.5:1 contrast
+  blueText:"#92ABC2",
   gold:    "#F5C842",
   midnight:"#1D2329",
   dusty:   "#C9D6DF",
@@ -92,9 +94,47 @@ const BADGES = [
 function ratingColor(r) {
   if (!r) return C.dusty;
   if (r[0] === "A") return "#4ade80";
-  if (r[0] === "B") return C.blue;
+  if (r[0] === "B") return C.blueText;
   if (r[0] === "C") return C.gold;
-  return C.red;
+  return C.redText;
+}
+
+// ─── Contrast helpers (WCAG AA = 4.5:1 for normal text) ───────────────────
+function hexRgb(h) {
+  h = h.replace("#", "");
+  if (h.length === 3) h = h.split("").map(c => c + c).join("");
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+}
+function luminance(h) {
+  const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function mixHex(a, b, t) {
+  const A = hexRgb(a), B = hexRgb(b);
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+// Team accent text on the team color: keeps the accent when it's readable, otherwise nudges it
+// lighter or darker (whichever needs the smaller change) until it reaches 4.5:1.
+const readableCache = {};
+function readableOn(bg, fg) {
+  const k = bg + fg;
+  if (readableCache[k]) return readableCache[k];
+  let best = fg;
+  if (contrast(fg, bg) < 4.5) {
+    best = null;
+    for (let t = 0.05; t <= 1.0001 && !best; t += 0.05) {
+      for (const target of ["#ffffff", "#000000"]) {
+        const c = mixHex(fg, target, t);
+        if (contrast(c, bg) >= 4.5) { best = c; break; }
+      }
+    }
+    best = best || (contrast("#ffffff", bg) > contrast("#000000", bg) ? "#ffffff" : "#000000");
+  }
+  return (readableCache[k] = best);
 }
 
 function formatDate(dateStr) {
@@ -151,20 +191,27 @@ function Shimmer({ lines = 3 }) {
 
 // ─── CSS ──────────────────────────────────────────────────────────────────
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700;800;900&family=Barlow:wght@400;500;600&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
 ::-webkit-scrollbar{display:none}
 body{background:${C.bg}}
+button{font:inherit;color:inherit}
+button:focus{outline:none}
+button:focus-visible,a:focus-visible{outline:3px solid ${C.gold};outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.blk{display:block}
 .card{background:${C.bgCard};border-radius:14px;overflow:hidden;position:relative}
 .card::after{content:'';position:absolute;inset:0;background:${GRAIN};pointer-events:none;border-radius:14px}
-.pill{display:inline-block;padding:3px 10px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;font-family:'Barlow',sans-serif}
-.tab-btn{flex:1;padding:10px 2px 8px;text-align:center;font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;font-family:'Barlow',sans-serif;border:none;background:transparent;cursor:pointer}
+.pill{display:inline-block;padding:3px 10px;border-radius:100px;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;font-family:'Barlow',sans-serif}
+.tab-btn{flex:1;padding:10px 2px 8px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;font-family:'Barlow',sans-serif;border:none;background:transparent;cursor:pointer}
 .sw-btn{flex-shrink:0;padding:6px 13px;border-radius:20px;border:none;cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:800;white-space:nowrap;transition:all .2s}
-.chip{padding:12px;border-radius:12px;cursor:pointer;text-align:center;border:2px solid ${C.dusty}33;background:${C.bgCard};transition:all .2s;position:relative;overflow:hidden}
+.chip{display:block;width:100%;padding:12px;border-radius:12px;cursor:pointer;text-align:center;border:2px solid ${C.dusty}33;background:${C.bgCard};transition:all .2s;position:relative;overflow:hidden;font-family:'Barlow Condensed',sans-serif}
 .chip::after{content:'';position:absolute;inset:0;background:${GRAIN};pointer-events:none}
-.trow{display:flex;align-items:center;padding:13px 14px;border-radius:12px;cursor:pointer;border:2px solid ${C.dusty}33;background:${C.bgCard};margin-bottom:8px;transition:all .2s;position:relative;overflow:hidden}
+.trow{display:flex;width:100%;text-align:left;align-items:center;padding:13px 14px;border-radius:12px;cursor:pointer;border:2px solid ${C.dusty}33;background:${C.bgCard};margin-bottom:8px;transition:all .2s;position:relative;overflow:hidden;font-family:'Barlow Condensed',sans-serif}
 .trow::after{content:'';position:absolute;inset:0;background:${GRAIN};pointer-events:none}
-.cal-cell{width:100%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;cursor:pointer}
+.cal-cell{width:100%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;cursor:pointer;padding:0}
+.footer{padding:22px 20px 28px;border-top:1px solid ${C.dusty}22;text-align:center;font-family:'Barlow',sans-serif;font-size:11px;line-height:1.6;color:${C.dusty}}
+.footer nav{display:flex;justify-content:center;gap:18px;margin-top:8px}
+.footer a{color:${C.cream};text-decoration:underline;text-underline-offset:2px;font-size:12px}
 .ai{animation:su .3s ease forwards;opacity:0}
 @keyframes su{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 .bump{animation:bmp .5s ease}
@@ -174,6 +221,23 @@ body{background:${C.bg}}
 `;
 
 const TABS = ["Home", "Schedule", "Roster", "Water Cooler"];
+
+// ─── Footer (shown on every screen) ───────────────────────────────────────
+const CONTACT_EMAIL = "YOUR_EMAIL_HERE"; // TODO: replace with the real contact address
+
+function Footer() {
+  return (
+    <footer className="footer">
+      <p>Not affiliated with or endorsed by the NFL, NBA, MLB, NHL, FIFA, or ESPN.</p>
+      <p>Recaps and hot takes are AI-generated and may contain errors.</p>
+      <nav aria-label="Footer">
+        <a href={`mailto:${CONTACT_EMAIL}`}>Contact</a>
+        <a href="#">Privacy</a>
+        <a href="#">Terms</a>
+      </nav>
+    </footer>
+  );
+}
 
 // ─── Component ────────────────────────────────────────────────────────────
 export default function Bandwagon() {
@@ -326,6 +390,25 @@ export default function Bandwagon() {
     setStreakOpen(o => !o);
   }
 
+  // ── Streak drawer keyboard support: Escape closes it; focus moves into it when it opens
+  //    and back to the streak button when it closes.
+  const streakBtnRef   = useRef(null);
+  const drawerCloseRef = useRef(null);
+  const wasStreakOpen  = useRef(false);
+  useEffect(() => {
+    if (streakOpen) {
+      drawerCloseRef.current?.focus();
+      const onKey = e => { if (e.key === "Escape") setStreakOpen(false); };
+      document.addEventListener("keydown", onKey);
+      wasStreakOpen.current = true;
+      return () => document.removeEventListener("keydown", onKey);
+    }
+    if (wasStreakOpen.current) {
+      wasStreakOpen.current = false;
+      streakBtnRef.current?.focus();
+    }
+  }, [streakOpen]);
+
   function switchTeam(key) {
     setActiveKey(key);
     setSelDate(null);
@@ -347,30 +430,34 @@ export default function Bandwagon() {
 
   // ─── Render ─────────────────────────────────────────────────────────────
   return (
-    <div style={{ fontFamily: "'Barlow Condensed', sans-serif", background: C.bg, minHeight: "100vh", color: C.cream, maxWidth: 430, margin: "0 auto", position: "relative" }}>
+    <div style={{ fontFamily: "'Barlow Condensed', sans-serif", background: C.bg, minHeight: "100vh", color: C.cream, maxWidth: 430, margin: "0 auto", position: "relative", display: "flex", flexDirection: "column" }}>
       <style>{CSS}</style>
 
       {/* ── Streak Drawer — fixed at root, never clipped ── */}
       {streakOpen && screen === "app" && (
         <>
-          <div style={{ position: "fixed", inset: 0, zIndex: 90 }} onClick={() => setStreakOpen(false)} />
-          <div style={{ position: "fixed", top: 110, right: "calc(50% - 197px)", zIndex: 100, width: 290, maxHeight: "80vh", overflowY: "auto", background: C.bgCard, border: `1px solid ${C.dusty}33`, borderRadius: 16, padding: 18, boxShadow: "0 8px 40px #000c" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
-              <div>
-                <div style={{ fontSize: 17, fontWeight: 900, color: C.cream, marginBottom: 3 }}>🔥 Winning Streak</div>
+          <div style={{ position: "fixed", inset: 0, zIndex: 90 }} onClick={() => setStreakOpen(false)} aria-hidden="true" />
+          <div role="dialog" aria-modal="false" aria-labelledby="streak-title" style={{ position: "fixed", top: 110, right: "calc(50% - 197px)", zIndex: 100, width: 290, maxHeight: "80vh", overflowY: "auto", background: C.bgCard, border: `1px solid ${C.dusty}33`, borderRadius: 16, padding: 18, boxShadow: "0 8px 40px #000c" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, gap: 10 }}>
+              <div style={{ flex: 1 }}>
+                <h2 id="streak-title" style={{ fontSize: 17, fontWeight: 900, color: C.cream, marginBottom: 3 }}><span aria-hidden="true">🔥 </span>Winning Streak</h2>
                 <div style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>
                   {checkedIn ? "Checked in today. See you tomorrow!" : "Tap below to check in."}
                 </div>
               </div>
-              <div style={{ textAlign: "center", marginLeft: 12 }}>
+              <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: 34, fontWeight: 900, lineHeight: 1, color: checkedIn ? C.gold : C.cream, textShadow: checkedIn ? "0 0 14px #F5C84288" : "none" }}>{streak}</div>
-                <div style={{ fontSize: 9, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>days</div>
+                <div style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>days</div>
               </div>
+              <button ref={drawerCloseRef} onClick={() => setStreakOpen(false)} aria-label="Close streak panel"
+                style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 8, border: `1px solid ${C.dusty}44`, background: C.bgDeep, color: C.cream, fontSize: 15, lineHeight: 1, cursor: "pointer" }}>
+                <span aria-hidden="true">✕</span>
+              </button>
             </div>
             {nextBadge && (
               <div style={{ marginBottom: 14 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                  <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>Next: {nextBadge.emoji} {nextBadge.label}</span>
+                  <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>Next: <span aria-hidden="true">{nextBadge.emoji} </span>{nextBadge.label}</span>
                   <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{streak}/{nextBadge.days}d</span>
                 </div>
                 <div style={{ height: 5, borderRadius: 3, background: C.bgDeep, overflow: "hidden" }}>
@@ -378,22 +465,25 @@ export default function Bandwagon() {
                 </div>
               </div>
             )}
-            <div style={{ fontSize: 10, fontWeight: 700, color: C.dusty, letterSpacing: .5, marginBottom: 10, fontFamily: "'Barlow',sans-serif" }}>YOUR BADGES</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <h3 style={{ fontSize: 11, fontWeight: 700, color: C.dusty, letterSpacing: .5, marginBottom: 10, fontFamily: "'Barlow',sans-serif" }}>YOUR BADGES</h3>
+            <ul style={{ display: "flex", flexDirection: "column", gap: 8, listStyle: "none" }}>
               {BADGES.map(b => {
                 const earned = streak >= b.days;
                 return (
-                  <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 12px", borderRadius: 10, background: earned ? "#2a2100" : C.bgDeep, border: `1px solid ${earned ? C.gold + "55" : C.dusty + "22"}`, opacity: earned ? 1 : 0.4 }}>
-                    <span style={{ fontSize: 22, flexShrink: 0 }}>{b.emoji}</span>
+                  // Locked badges are dimmed via the emoji + border only, so their text stays readable
+                  <li key={b.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 12px", borderRadius: 10, background: earned ? "#2a2100" : C.bgDeep, border: `1px solid ${earned ? C.gold + "55" : C.dusty + "18"}` }}>
+                    <span aria-hidden="true" style={{ fontSize: 22, flexShrink: 0, opacity: earned ? 1 : 0.35, filter: earned ? "none" : "grayscale(1)" }}>{b.emoji}</span>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 13, fontWeight: 800, color: earned ? C.gold : C.dusty }}>{b.label}</div>
-                      <div style={{ fontSize: 10, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginTop: 1 }}>{b.desc}</div>
+                      <div style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginTop: 1 }}>{b.desc}</div>
                     </div>
-                    {earned ? <span style={{ fontSize: 11, color: C.gold, fontWeight: 700 }}>✓</span> : <span style={{ fontSize: 10, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{b.days - streak}d</span>}
-                  </div>
+                    {earned
+                      ? <span style={{ fontSize: 12, color: C.gold, fontWeight: 700 }}><span aria-hidden="true">✓</span><span className="sr-only">Earned</span></span>
+                      : <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}><span aria-hidden="true">{b.days - streak}d</span><span className="sr-only">{b.days - streak} days to go</span></span>}
+                  </li>
                 );
               })}
-            </div>
+            </ul>
             {!checkedIn && (
               <button onClick={tapStreak} style={{ marginTop: 14, width: "100%", padding: 11, borderRadius: 11, border: "none", background: C.gold, color: C.midnight, fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: "'Barlow Condensed',sans-serif" }}>
                 Check In Today
@@ -405,7 +495,7 @@ export default function Bandwagon() {
 
       {/* ── ONBOARDING: SPORTS ── */}
       {screen === "sports" && (
-        <div style={{ padding: "60px 22px 40px", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        <main style={{ padding: "60px 22px 40px", flex: 1, display: "flex", flexDirection: "column" }}>
           <span className="pill" style={{ background: C.gold, color: C.midnight, marginBottom: 14, display: "inline-block" }}>BANDWAGON</span>
           <h1 style={{ fontSize: 40, fontWeight: 900, letterSpacing: -1, lineHeight: 1, marginBottom: 10, color: C.cream }}>Pick your<br/>sports.</h1>
           <p style={{ fontSize: 14, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginBottom: 28 }}>We will keep you in the loop — no stats required.</p>
@@ -413,50 +503,50 @@ export default function Bandwagon() {
             {SPORTS.map(s => {
               const on = selSports.includes(s.id);
               return (
-                <div key={s.id} className="chip" onClick={() => toggleSport(s.id)}
+                <button key={s.id} type="button" className="chip" onClick={() => toggleSport(s.id)} aria-pressed={on}
                   style={{ borderColor: on ? C.gold : C.dusty + "44", background: on ? "#2a2100" : C.bgCard, boxShadow: on ? "0 0 14px #F5C84244" : "none", color: on ? C.gold : C.dusty }}>
-                  <div style={{ fontSize: 26, marginBottom: 4 }}>{s.emoji}</div>
-                  <div style={{ fontSize: 14, fontWeight: 700 }}>{s.label}</div>
-                  {on && <div style={{ fontSize: 11, marginTop: 3, fontFamily: "'Barlow',sans-serif" }}>Selected</div>}
-                </div>
+                  <span className="blk" aria-hidden="true" style={{ fontSize: 26, marginBottom: 4 }}>{s.emoji}</span>
+                  <span className="blk" style={{ fontSize: 14, fontWeight: 700 }}>{s.label}</span>
+                  {on && <span className="blk" aria-hidden="true" style={{ fontSize: 11, marginTop: 3, fontFamily: "'Barlow',sans-serif" }}>Selected</span>}
+                </button>
               );
             })}
           </div>
-          <button onClick={() => selSports.length > 0 && setScreen("teams")}
+          <button onClick={() => selSports.length > 0 && setScreen("teams")} disabled={selSports.length === 0}
             style={{ marginTop: 24, width: "100%", padding: 15, borderRadius: 14, border: "none", fontFamily: "'Barlow Condensed',sans-serif", fontSize: 18, fontWeight: 800, cursor: selSports.length > 0 ? "pointer" : "default", background: selSports.length > 0 ? C.gold : C.bgCard, color: selSports.length > 0 ? C.midnight : C.dusty }}>
             {selSports.length > 0 ? `Continue — ${selSports.length} sport${selSports.length > 1 ? "s" : ""}` : "Select at least one"}
           </button>
-        </div>
+        </main>
       )}
 
       {/* ── ONBOARDING: TEAMS ── */}
       {screen === "teams" && (
-        <div style={{ padding: "60px 22px 40px", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        <main style={{ padding: "60px 22px 40px", flex: 1, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 22 }}>
             <button onClick={() => setScreen("sports")} style={{ background: C.bgCard, border: `1px solid ${C.dusty}44`, color: C.cream, borderRadius: 10, padding: "7px 13px", cursor: "pointer", fontFamily: "'Barlow',sans-serif", fontSize: 13 }}>Back</button>
-            <span className="pill" style={{ background: C.bgCard, color: C.dusty, border: `1px solid ${C.dusty}33` }}>{sportStep + 1} / {selSports.length}</span>
+            <span className="pill" style={{ background: C.bgCard, color: C.dusty, border: `1px solid ${C.dusty}33` }}><span className="sr-only">Sport </span>{sportStep + 1} <span aria-hidden="true">/</span><span className="sr-only">of</span> {selSports.length}</span>
           </div>
           {selSports.map((sid, idx) => {
             const sp = SPORTS.find(x => x.id === sid);
             return (
               <div key={sid} style={{ display: idx === sportStep ? "flex" : "none", flexDirection: "column", flex: 1 }}>
-                <h1 style={{ fontSize: 36, fontWeight: 900, letterSpacing: -1, marginBottom: 4, color: C.cream }}>{sp.emoji} {sp.label}</h1>
+                <h1 style={{ fontSize: 36, fontWeight: 900, letterSpacing: -1, marginBottom: 4, color: C.cream }}><span aria-hidden="true">{sp.emoji} </span>{sp.label}</h1>
                 <p style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginBottom: 20 }}>Choose your team(s)</p>
                 <div style={{ overflowY: "auto", maxHeight: "58vh" }}>
                   {(TEAMS[sid] || []).map(tm => {
                     const on = (selTeams[sid] || []).includes(tm.id);
                     return (
-                      <div key={tm.id} className="trow" onClick={() => toggleTeam(sid, tm.id)}
+                      <button key={tm.id} type="button" className="trow" onClick={() => toggleTeam(sid, tm.id)} aria-pressed={on}
                         style={{ borderColor: on ? C.gold : C.dusty + "33", background: on ? "#2a2100" : C.bgCard, boxShadow: on ? "0 0 10px #F5C84233" : "none" }}>
-                        <div style={{ width: 34, height: 34, borderRadius: 9, background: tm.color, display: "flex", alignItems: "center", justifyContent: "center", marginRight: 12, fontSize: 9, fontWeight: 900, color: tm.accent, flexShrink: 0 }}>
+                        <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 9, background: tm.color, display: "flex", alignItems: "center", justifyContent: "center", marginRight: 12, fontSize: 11, fontWeight: 900, color: readableOn(tm.color, tm.accent), flexShrink: 0 }}>
                           {tm.name.substring(0, 3).toUpperCase()}
-                        </div>
-                        <div>
-                          <div style={{ fontSize: 17, fontWeight: 800, color: on ? C.gold : C.cream }}>{tm.name}</div>
-                          <div style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{tm.city}</div>
-                        </div>
-                        {on && <div style={{ marginLeft: "auto", width: 22, height: 22, borderRadius: "50%", background: C.gold, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: C.midnight, fontWeight: 900 }}>✓</div>}
-                      </div>
+                        </span>
+                        <span className="blk">
+                          <span className="blk" style={{ fontSize: 17, fontWeight: 800, color: on ? C.gold : C.cream }}>{tm.name}</span>
+                          <span className="blk" style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{tm.city}</span>
+                        </span>
+                        {on && <span aria-hidden="true" style={{ marginLeft: "auto", width: 22, height: 22, borderRadius: "50%", background: C.gold, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: C.midnight, fontWeight: 900 }}>✓</span>}
+                      </button>
                     );
                   })}
                 </div>
@@ -472,31 +562,33 @@ export default function Bandwagon() {
               {sportStep < selSports.length - 1 ? "Next Sport" : "Let's Go!"}
             </button>
           </div>
-        </div>
+        </main>
       )}
 
       {/* ── MAIN APP ── */}
       {screen === "app" && (
-        <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
 
           {/* Header */}
           <div style={{ padding: "52px 18px 14px", background: `linear-gradient(160deg, ${tc}cc 0%, ${C.bg} 65%)`, borderBottom: `1px solid ${C.dusty}22`, position: "relative" }}>
             <div style={{ position: "absolute", inset: 0, background: GRAIN, pointerEvents: "none" }} />
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, position: "relative" }}>
               <span className="pill" style={{ background: C.red, color: "#fff", fontSize: 12, padding: "4px 12px" }}>BANDWAGON</span>
-              <button onClick={tapStreak} style={{ display: "flex", alignItems: "center", gap: 6, background: checkedIn ? "#1c2200" : C.bgCard, border: `1px solid ${checkedIn ? C.gold + "77" : C.dusty + "44"}`, borderRadius: 20, padding: "6px 14px", cursor: "pointer", boxShadow: checkedIn ? "0 0 10px #F5C84244" : "none" }}>
-                <span className={bumping ? "bump" : ""} style={{ fontSize: 15 }}>🔥</span>
-                <span style={{ fontSize: 18, fontWeight: 900, color: checkedIn ? C.gold : C.cream }}>{streak}</span>
-                <span style={{ fontSize: 10, color: checkedIn ? C.gold : C.dusty, fontFamily: "'Barlow',sans-serif", fontWeight: 600 }}>{checkedIn ? "done" : "streak"}</span>
+              <button ref={streakBtnRef} onClick={tapStreak} aria-haspopup="dialog" aria-expanded={streakOpen}
+                aria-label={`Streak: ${streak} day${streak === 1 ? "" : "s"}${checkedIn ? ", checked in today" : ", tap to check in"}. Show badges`}
+                style={{ display: "flex", alignItems: "center", gap: 6, background: checkedIn ? "#1c2200" : C.bgCard, border: `1px solid ${checkedIn ? C.gold + "77" : C.dusty + "44"}`, borderRadius: 20, padding: "6px 14px", cursor: "pointer", boxShadow: checkedIn ? "0 0 10px #F5C84244" : "none" }}>
+                <span aria-hidden="true" className={bumping ? "bump" : ""} style={{ fontSize: 15 }}>🔥</span>
+                <span aria-hidden="true" style={{ fontSize: 18, fontWeight: 900, color: checkedIn ? C.gold : C.cream }}>{streak}</span>
+                <span aria-hidden="true" style={{ fontSize: 11, color: checkedIn ? C.gold : C.dusty, fontFamily: "'Barlow',sans-serif", fontWeight: 600 }}>{checkedIn ? "done" : "streak"}</span>
               </button>
             </div>
             {allTeams.length > 0 && (
-              <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 2, position: "relative" }}>
+              <div role="group" aria-label="Your teams" style={{ display: "flex", gap: 8, overflowX: "auto", padding: "3px 3px 2px", position: "relative" }}>
                 {allTeams.map(entry => {
                   const active = entry.key === curKey;
                   return (
-                    <button key={entry.key} className="sw-btn" onClick={() => switchTeam(entry.key)}
-                      style={{ background: active ? entry.t.color : C.bgDeep, color: active ? entry.t.accent : C.dusty, boxShadow: active ? `0 0 12px ${entry.t.color}88` : "none", border: `1px solid ${active ? entry.t.accent + "44" : C.dusty + "22"}` }}>
+                    <button key={entry.key} className="sw-btn" onClick={() => switchTeam(entry.key)} aria-pressed={active}
+                      style={{ background: active ? entry.t.color : C.bgDeep, color: active ? readableOn(entry.t.color, entry.t.accent) : C.dusty, boxShadow: active ? `0 0 12px ${entry.t.color}88` : "none", border: `1px solid ${active ? entry.t.accent + "44" : C.dusty + "22"}` }}>
                       {entry.sp} · {entry.t.name}
                     </button>
                   );
@@ -506,25 +598,26 @@ export default function Bandwagon() {
           </div>
 
           {/* Nav tabs */}
-          <div style={{ display: "flex", background: C.bgDeep, borderBottom: `1px solid ${C.dusty}22`, position: "sticky", top: 0, zIndex: 20 }}>
+          <nav aria-label="Sections" style={{ display: "flex", background: C.bgDeep, borderBottom: `1px solid ${C.dusty}22`, position: "sticky", top: 0, zIndex: 20 }}>
             {TABS.map(tab => (
               <button key={tab} className="tab-btn" style={{ color: activeTab === tab ? C.gold : C.dusty }}
+                aria-current={activeTab === tab ? "page" : undefined}
                 onClick={() => { setActiveTab(tab); setStreakOpen(false); }}>
                 {tab}
-                {activeTab === tab && <div style={{ height: 2, background: C.gold, borderRadius: 2, marginTop: 4 }} />}
+                {activeTab === tab && <span className="blk" aria-hidden="true" style={{ height: 2, background: C.gold, borderRadius: 2, marginTop: 4 }} />}
               </button>
             ))}
-          </div>
+          </nav>
 
           {/* Content */}
-          <div style={{ flex: 1, overflowY: "auto", padding: "16px 16px 100px" }}>
+          <main style={{ flex: 1, overflowY: "auto", padding: "16px 16px 32px" }}>
 
             {/* ── HOME ── */}
             {activeTab === "Home" && (
               <div>
                 {!team ? (
                   <div style={{ textAlign: "center", padding: "60px 20px", color: C.dusty }}>
-                    <div style={{ fontSize: 38, marginBottom: 12 }}>🏆</div>
+                    <div aria-hidden="true" style={{ fontSize: 38, marginBottom: 12 }}>🏆</div>
                     <div style={{ fontSize: 18, fontWeight: 800, color: C.cream, marginBottom: 8 }}>No team selected</div>
                     <button onClick={() => setScreen("sports")} style={{ padding: "11px 22px", background: C.gold, border: "none", borderRadius: 12, color: C.midnight, fontWeight: 800, cursor: "pointer", fontFamily: "'Barlow Condensed',sans-serif", fontSize: 15 }}>Pick Teams</button>
                   </div>
@@ -534,7 +627,7 @@ export default function Bandwagon() {
                     <div className="ai" style={{ marginBottom: 12 }}>
                       <div className="card" style={{ border: `1px solid ${tc}55` }}>
                         <div style={{ padding: "11px 15px 8px", background: `linear-gradient(90deg, ${tc}66, transparent)`, display: "flex", alignItems: "center", gap: 8 }}>
-                          <span className="pill" style={{ background: C.red + "33", color: C.red }}>WHAT YOU MISSED</span>
+                          <h2 className="pill" style={{ background: C.red + "33", color: C.redText }}>WHAT YOU MISSED</h2>
                           {scores?.lastGame && (
                             <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{scoreLine(scores.lastGame)}</span>
                           )}
@@ -553,7 +646,7 @@ export default function Bandwagon() {
                     <div className="ai" style={{ marginBottom: 12, animationDelay: ".07s" }}>
                       <div className="card" style={{ border: `1px solid ${C.dusty}22` }}>
                         <div style={{ padding: "11px 15px 7px" }}>
-                          <span className="pill" style={{ background: C.blue + "33", color: C.blue }}>UP NEXT</span>
+                          <h2 className="pill" style={{ background: C.blue + "33", color: C.blueText }}>UP NEXT</h2>
                         </div>
                         <div style={{ padding: "8px 15px 15px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                           {scoresLoading ? <Shimmer lines={2} /> : scores?.nextGame ? (
@@ -564,7 +657,7 @@ export default function Bandwagon() {
                                 </div>
                                 <div style={{ fontSize: 12, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginTop: 2 }}>{formatDate(scores.nextGame.date)}</div>
                               </div>
-                              <div style={{ width: 46, height: 46, borderRadius: 11, background: C.bgDeep, border: `1px solid ${C.dusty}33`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 800, color: C.dusty }}>
+                              <div aria-hidden="true" style={{ width: 46, height: 46, borderRadius: 11, background: C.bgDeep, border: `1px solid ${C.dusty}33`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 800, color: C.dusty }}>
                                 {scores.nextGame.oppAbbr}
                               </div>
                             </>
@@ -582,8 +675,8 @@ export default function Bandwagon() {
                       <div className="ai" style={{ marginBottom: 12, animationDelay: ".14s" }}>
                         <div className="card" style={{ border: `1px solid ${C.dusty}22` }}>
                           <div style={{ padding: "11px 15px 7px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                            <span className="pill" style={{ background: C.gold + "33", color: C.gold }}>HOT TAKES</span>
-                            <button onClick={() => setActiveTab("Water Cooler")} style={{ fontSize: 10, color: C.dusty, background: "none", border: "none", cursor: "pointer", fontFamily: "'Barlow',sans-serif" }}>See full breakdown →</button>
+                            <h2 className="pill" style={{ background: C.gold + "33", color: C.gold }}>HOT TAKES</h2>
+                            <button onClick={() => setActiveTab("Water Cooler")} style={{ fontSize: 11, color: C.dusty, background: "none", border: "none", cursor: "pointer", fontFamily: "'Barlow',sans-serif", padding: "4px 2px" }}>See full breakdown <span aria-hidden="true">→</span></button>
                           </div>
                           <div style={{ padding: "6px 15px 14px" }}>
                             {meat.hotTakes.slice(0, 2).map((item, i) => (
@@ -620,26 +713,26 @@ export default function Bandwagon() {
                       </>
                     )}
                   </div>
-                  <div style={{ width: 52, height: 52, borderRadius: 13, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 900, color: ta, boxShadow: `0 0 14px ${tc}66` }}>
+                  <div aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 13, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: readableOn(tc, ta), boxShadow: `0 0 14px ${tc}66` }}>
                     {team.name.substring(0, 3).toUpperCase()}
                   </div>
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                  <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: -0.5, color: C.cream }}>{monthStr} {viewDate.getFullYear()}</div>
+                  <h2 aria-live="polite" style={{ fontSize: 22, fontWeight: 900, letterSpacing: -0.5, color: C.cream }}>{monthStr} {viewDate.getFullYear()}</h2>
                   <div style={{ display: "flex", gap: 8 }}>
-                    {[["‹", -1], ["›", 1]].map(([sym, step]) => (
-                      <button key={sym} onClick={() => { setMonthOffset(o => o + step); setSelDate(null); }}
-                        style={{ width: 32, height: 32, borderRadius: 9, border: `1px solid ${C.dusty}33`, background: C.bgCard, color: C.cream, fontSize: 18, cursor: "pointer" }}>{sym}</button>
+                    {[["‹", -1, "Previous month"], ["›", 1, "Next month"]].map(([sym, step, label]) => (
+                      <button key={sym} onClick={() => { setMonthOffset(o => o + step); setSelDate(null); }} aria-label={label}
+                        style={{ width: 32, height: 32, borderRadius: 9, border: `1px solid ${C.dusty}33`, background: C.bgCard, color: C.cream, fontSize: 18, cursor: "pointer" }}><span aria-hidden="true">{sym}</span></button>
                     ))}
                   </div>
                 </div>
 
                 {/* Calendar — game dots pulled from scores API */}
                 <div className="card" style={{ padding: 14, marginBottom: 14 }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 2, marginBottom: 8 }}>
+                  <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 2, marginBottom: 8 }}>
                     {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d => (
-                      <div key={d} style={{ textAlign: "center", fontSize: 10, color: C.dusty, fontFamily: "'Barlow',sans-serif", fontWeight: 600 }}>{d}</div>
+                      <div key={d} style={{ textAlign: "center", fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif", fontWeight: 600 }}>{d}</div>
                     ))}
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 3 }}>
@@ -654,21 +747,28 @@ export default function Bandwagon() {
                         : game.result === "W" ? "#4ade80"
                         : game.result === "L" ? C.red
                         : C.gold;
+                      const dayLabel = [
+                        `${monthStr} ${day}`,
+                        isT ? "today" : null,
+                        !game ? "no game"
+                          : !game.completed ? `upcoming game ${game.homeAway === "home" ? "vs" : "at"} ${game.opponent}`
+                          : `${game.result === "W" ? "win" : game.result === "L" ? "loss" : "game"} ${game.homeAway === "home" ? "vs" : "at"} ${game.opponent}`,
+                      ].filter(Boolean).join(", ");
                       return (
-                        <div key={day} className="cal-cell"
+                        <button key={day} type="button" className="cal-cell" aria-label={dayLabel} aria-pressed={selDate === day}
                           style={{ background: isT ? tc + "55" : selDate === day ? C.bgDeep : "transparent", border: isT ? `1px solid ${C.gold}` : "1px solid transparent" }}
                           onClick={() => setSelDate(selDate === day ? null : day)}>
-                          <span style={{ fontSize: 12, fontWeight: isT ? 800 : 400, fontFamily: "'Barlow',sans-serif", color: isT ? C.gold : C.cream }}>{day}</span>
-                          {dotColor && <div style={{ marginTop: 2, width: 6, height: 6, borderRadius: "50%", background: dotColor }} />}
-                        </div>
+                          <span aria-hidden="true" style={{ fontSize: 12, fontWeight: isT ? 800 : 400, fontFamily: "'Barlow',sans-serif", color: isT ? C.gold : C.cream }}>{day}</span>
+                          {dotColor && <span aria-hidden="true" className="blk" style={{ marginTop: 2, width: 6, height: 6, borderRadius: "50%", background: dotColor }} />}
+                        </button>
                       );
                     })}
                   </div>
-                  <div style={{ display: "flex", gap: 14, marginTop: 12, justifyContent: "center" }}>
+                  <div aria-hidden="true" style={{ display: "flex", gap: 14, marginTop: 12, justifyContent: "center" }}>
                     {[["#4ade80","Win"],[C.red,"Loss"],[C.blue,"Upcoming"]].map(([col, l]) => (
                       <div key={l} style={{ display: "flex", alignItems: "center", gap: 5 }}>
                         <div style={{ width: 7, height: 7, borderRadius: "50%", background: col }} />
-                        <span style={{ fontSize: 10, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{l}</span>
+                        <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{l}</span>
                       </div>
                     ))}
                   </div>
@@ -678,7 +778,7 @@ export default function Bandwagon() {
                 {selDate && (() => {
                   const g = gamesByDay[dayKey(new Date(viewDate.getFullYear(), viewDate.getMonth(), selDate))];
                   return (
-                    <div className="card ai" style={{ padding: 15, border: `1px solid ${C.gold}44` }}>
+                    <div className="card ai" aria-live="polite" style={{ padding: 15, border: `1px solid ${C.gold}44` }}>
                       <div style={{ fontSize: 12, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginBottom: 6 }}>{monthStr} {selDate}</div>
                       {g ? (
                         <>
@@ -701,7 +801,7 @@ export default function Bandwagon() {
             {/* ── ROSTER ── */}
             {activeTab === "Roster" && team && (
               <div>
-                <div style={{ fontSize: 26, fontWeight: 900, marginBottom: 4, letterSpacing: -0.5, color: C.cream }}>{team.name} Roster</div>
+                <h2 style={{ fontSize: 26, fontWeight: 900, marginBottom: 4, letterSpacing: -0.5, color: C.cream }}>{team.name} Roster</h2>
                 <p style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginBottom: 18 }}>{sport} depth chart — tap a position to expand.</p>
 
                 {rosterLoading && (
@@ -712,26 +812,26 @@ export default function Bandwagon() {
 
                 {rosterError && (
                   <div className="card" style={{ padding: 16, border: `1px solid ${C.red}44`, textAlign: "center" }}>
-                    <div style={{ fontSize: 13, color: C.red, fontFamily: "'Barlow',sans-serif" }}>{rosterError}</div>
+                    <div role="alert" style={{ fontSize: 13, color: C.redText, fontFamily: "'Barlow',sans-serif" }}>{rosterError}</div>
                   </div>
                 )}
 
                 {roster?.roster && roster.roster.map((group, gi) => (
                   <div key={gi} style={{ marginBottom: 8 }}>
-                    <button onClick={() => setOpenPos(openPos === gi ? null : gi)}
+                    <button onClick={() => setOpenPos(openPos === gi ? null : gi)} aria-expanded={openPos === gi}
                       style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", background: openPos === gi ? "#0d1e2a" : C.bgCard, border: `1px solid ${openPos === gi ? C.blue + "55" : C.dusty + "22"}`, borderRadius: 10, padding: "7px 12px", cursor: "pointer", marginBottom: openPos === gi ? 5 : 0 }}>
-                      <span style={{ fontSize: 14, fontWeight: 800, color: openPos === gi ? C.blue : C.cream }}>{group.pos}</span>
-                      <span style={{ fontSize: 11, color: C.dusty }}>{openPos === gi ? "▲" : "▼"}</span>
+                      <span style={{ fontSize: 14, fontWeight: 800, color: openPos === gi ? C.blueText : C.cream }}>{group.pos} <span className="sr-only">({group.players.length} players)</span></span>
+                      <span aria-hidden="true" style={{ fontSize: 11, color: C.dusty }}>{openPos === gi ? "▲" : "▼"}</span>
                     </button>
                     {openPos === gi && group.players.map((p, pi) => (
                       <div key={p.id || pi} className="ai card" style={{ padding: "11px 14px", marginBottom: 6, border: `1px solid ${C.dusty}22`, animationDelay: `${pi * 0.04}s` }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          <div style={{ width: 32, height: 32, borderRadius: 9, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: ta, flexShrink: 0 }}>
+                          <div style={{ width: 32, height: 32, borderRadius: 9, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: readableOn(tc, ta), flexShrink: 0 }}>
                             {p.number ? `#${p.number}` : group.pos.substring(0, 2).toUpperCase()}
                           </div>
                           <div>
                             <div style={{ fontSize: 15, fontWeight: 800, color: C.cream }}>{p.name || "Unknown"}</div>
-                            <div style={{ fontSize: 10, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>
+                            <div style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>
                               {p.position}{p.age ? ` · Age ${p.age}` : ""}
                             </div>
                           </div>
@@ -752,13 +852,13 @@ export default function Bandwagon() {
             {/* ── WATER COOLER ── */}
             {activeTab === "Water Cooler" && (
               <div>
-                <div style={{ fontSize: 26, fontWeight: 900, marginBottom: 4, letterSpacing: -0.5, color: C.cream }}>Water Cooler</div>
-                <p style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginBottom: 18 }}>Everything worth knowing today. ☕</p>
+                <h2 style={{ fontSize: 26, fontWeight: 900, marginBottom: 4, letterSpacing: -0.5, color: C.cream }}>Water Cooler</h2>
+                <p style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginBottom: 18 }}>Everything worth knowing today. <span aria-hidden="true">☕</span></p>
 
                 {/* Hot Takes — full set */}
-                <div style={{ fontSize: 11, fontWeight: 800, color: C.dusty, letterSpacing: 1, marginBottom: 10, fontFamily: "'Barlow',sans-serif" }}>
+                <h3 style={{ fontSize: 11, fontWeight: 800, color: C.dusty, letterSpacing: 1, marginBottom: 10, fontFamily: "'Barlow',sans-serif" }}>
                   HOT TAKES
-                </div>
+                </h3>
                 {meatLoading ? <Shimmer lines={5} /> : meat?.hotTakes ? (
                   meat.hotTakes.map((item, i) => (
                     <div key={i} className="ai card" style={{ marginBottom: 10, padding: 16, border: `1px solid ${C.dusty}22`, borderLeft: `4px solid ${ratingColor(item.rating)}`, animationDelay: `${i * 0.06}s` }}>
@@ -778,7 +878,7 @@ export default function Bandwagon() {
                 {/* Divider */}
                 <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 14px" }}>
                   <div style={{ flex: 1, height: 1, background: C.dusty + "22" }} />
-                  <span style={{ fontSize: 10, color: C.dusty, fontFamily: "'Barlow',sans-serif", fontWeight: 700, letterSpacing: 1 }}>TALKING POINTS</span>
+                  <h3 style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif", fontWeight: 700, letterSpacing: 1 }}>TALKING POINTS</h3>
                   <div style={{ flex: 1, height: 1, background: C.dusty + "22" }} />
                 </div>
 
@@ -786,7 +886,7 @@ export default function Bandwagon() {
                 {meatLoading ? <Shimmer lines={3} /> : meat?.waterCooler ? (
                   <div className="card" style={{ padding: 16, border: `1px solid ${C.dusty}22`, marginBottom: 10 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                      <span style={{ fontSize: 18 }}>🎓</span>
+                      <span aria-hidden="true" style={{ fontSize: 18 }}>🎓</span>
                       <span style={{ fontSize: 11, fontWeight: 700, color: C.gold, letterSpacing: 1, fontFamily: "'Barlow',sans-serif" }}>THE PROFESSOR'S BRIEF</span>
                     </div>
                     {meat.waterCooler.split("\n").filter(l => l.trim()).map((line, i) => (
@@ -800,15 +900,17 @@ export default function Bandwagon() {
                 )}
 
                 <div className="card" style={{ padding: 13, marginTop: 4, border: `1px solid ${C.dusty}22`, display: "flex", gap: 10, alignItems: "center" }}>
-                  <span style={{ fontSize: 18 }}>🔄</span>
+                  <span aria-hidden="true" style={{ fontSize: 18 }}>🔄</span>
                   <div style={{ fontSize: 12, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>AI agents refresh every hour. Check in daily to keep your streak alive.</div>
                 </div>
               </div>
             )}
 
-          </div>
+          </main>
         </div>
       )}
+
+      <Footer />
     </div>
   );
 }

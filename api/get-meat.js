@@ -3,8 +3,10 @@
  * Cached 1 hour (shared by all users). Failures are never cached.
  *
  * Scout       — plain code: turns real ESPN results into a fact sheet (no LLM, no hallucination, no tokens)
- * Translator  — Gemini: casual "What You Missed", Hot Takes, Water Cooler, separated by |||
+ * Translator  — Gemini: casual "What You Missed", Hot Takes, Water Cooler (structured JSON output)
  * Fact Checker— Gemini: validates What You Missed + Water Cooler only (Hot Takes are opinion)
+ * Both calls use Gemini "structured output": Google forces the answer into the exact JSON shape below,
+ * so there's no text-splitting that can drift.
  * Calls run sequentially to respect the free-tier rate limit.
  */
 import { validTeam, getTeamData } from "./_espn.js";
@@ -40,28 +42,33 @@ function generationConfigFor(model, cfg) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function requestModel(model, system, prompt, cfg) {
+async function requestModel(model, system, prompt, cfg, schema) {
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: generationConfigFor(model, cfg),
+      generationConfig: {
+        ...generationConfigFor(model, cfg),
+        responseMimeType: "application/json",
+        responseSchema: schema,
+      },
     }),
   });
 }
 
-async function callGemini(system, prompt, cfg) {
+// Asks Gemini for an answer in the given JSON shape and returns it as an object.
+async function callGemini(system, prompt, cfg, schema) {
   const models = [PRIMARY_MODEL];
   if (FALLBACK_MODEL && FALLBACK_MODEL !== PRIMARY_MODEL) models.push(FALLBACK_MODEL);
 
   let lastStatus;
   for (const model of models) {
-    let res = await requestModel(model, system, prompt, cfg);
+    let res = await requestModel(model, system, prompt, cfg, schema);
     if (res.status === 503) {            // temporarily overloaded: one short retry on the same model
       await sleep(2000);
-      res = await requestModel(model, system, prompt, cfg);
+      res = await requestModel(model, system, prompt, cfg, schema);
     }
     if (res.status === 429) {            // rate limited: move on to the fallback model
       lastStatus = 429;
@@ -73,44 +80,99 @@ async function callGemini(system, prompt, cfg) {
     // Skip any "thought" parts so only the real answer is used
     const text = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
     if (!text) throw new Error(`Gemini ${model} returned empty text`);
-    return text;
+    try {
+      return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    } catch {
+      throw new Error(`Gemini ${model} returned unreadable JSON`);
+    }
   }
   throw new Error(`Gemini rate limited on all models (${models.join(", ")}): ${lastStatus}`);
 }
 
+// ── The exact shapes Gemini must fill in ─────────────────────────────────────
+const LABELS  = ["OFFENSE", "DEFENSE", "COACHING", "MOMENTUM", "OVERALL"];
+const GRADES  = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F"];
+
+const RECAP_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    whatYouMissed: { type: "STRING", description: "2 sentences, past tense, casual, like texting a friend." },
+    hotTakes: {
+      type: "ARRAY",
+      minItems: 5,
+      maxItems: 5,
+      items: {
+        type: "OBJECT",
+        properties: {
+          label:  { type: "STRING", enum: LABELS },
+          rating: { type: "STRING", enum: GRADES },
+          take:   { type: "STRING", description: "One blunt but fair sentence." },
+        },
+        required: ["label", "rating", "take"],
+        propertyOrdering: ["label", "rating", "take"],
+      },
+    },
+    waterCooler: {
+      type: "ARRAY",
+      minItems: 2,
+      maxItems: 3,
+      items: { type: "STRING", description: "One conversational talking point, no jargon, no bullet symbol." },
+    },
+  },
+  required: ["whatYouMissed", "hotTakes", "waterCooler"],
+  propertyOrdering: ["whatYouMissed", "hotTakes", "waterCooler"],
+};
+
+const CHECK_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    whatYouMissed: { type: "STRING" },
+    waterCooler:   { type: "ARRAY", items: { type: "STRING" } },
+  },
+  required: ["whatYouMissed", "waterCooler"],
+  propertyOrdering: ["whatYouMissed", "waterCooler"],
+};
+
 const WRITER_RULES = `
 You are a casual sports explainer for fans who skip games. Use ONLY the facts you are given. Never invent player names, stats, injuries or events.
 You only know final scores, so never describe how a game unfolded (comebacks, leads, late drama).
-Write exactly 3 sections separated by |||:
-1) WHAT YOU MISSED: 2 sentences, past tense, like texting a friend.
-2) HOT TAKES: 5 grades, one per line, format exactly: LABEL: GRADE | sentence
-   Labels must be: OFFENSE, DEFENSE, COACHING, MOMENTUM, OVERALL. GRADE is A+ to F. Blunt but fair.
-3) WATER COOLER: 2-3 bullet points starting with a dash, conversational, no jargon.
-Output only the 3 sections divided by |||. No headers, no extra text.
+Fill in:
+- whatYouMissed: 2 sentences, past tense, like texting a friend. Have some personality.
+- hotTakes: exactly one grade for each of OFFENSE, DEFENSE, COACHING, MOMENTUM, OVERALL. Blunt but fair.
+- waterCooler: 2-3 different conversational talking points a fan could say at work. No jargon, no repeats.
+Never put section titles or labels inside the text.
 `.trim();
 
 const CHECK_RULES = `
-You are a fact checker. Fix any score, team name or outcome in Text A and Text B that contradicts the facts. Remove any invented player names or stats, and any description of how a game unfolded (comebacks, leads) since only final scores are known.
-Output format: the corrected Text A, then a line containing only |||, then the corrected Text B.
-Do NOT write the words "Text A" or "Text B". If already accurate, return them unchanged. No commentary.
+You are a fact checker. You get a sports recap and a list of facts.
+Fix only words that contradict the facts (scores, team names, win/loss, dates), remove invented player names or stats,
+and remove descriptions of how a game unfolded (comebacks, leads) since only final scores are known.
+Keep everything else word for word: same tone, same jokes, same number of talking points.
+If nothing is wrong, return the recap exactly unchanged.
 `.trim();
 
-// Reads the fact checker's answer. Handles both "A ||| B" and the "Text A: ... Text B: ..." style
-// some models use anyway. Anything that can't be read cleanly keeps the original text.
-function parseChecked(raw, origA, origB) {
-  let a = "", b = "";
-  if (raw.includes("|||")) {
-    [a = "", b = ""] = raw.split("|||");
-  } else {
-    const m = raw.match(/(?:\*\*)?\s*Text A\s*(?:\*\*)?\s*:?\s*(?:\*\*)?\s*([\s\S]*?)\s*(?:\*\*)?\s*Text B\s*(?:\*\*)?\s*:?\s*(?:\*\*)?\s*([\s\S]*)$/i);
-    if (m) { a = m[1]; b = m[2]; }
-  }
-  const strip = s => s.replace(/^\s*(?:\*\*)?\s*Text [AB]\s*(?:\*\*)?\s*:?\s*(?:\*\*)?[ \t]*/i, "").trim();
-  a = strip(a); b = strip(b);
-  return {
-    missed: a && !/Text [AB]\s*:/i.test(a) ? a : origA,
-    cooler: b && !/Text [AB]\s*:/i.test(b) ? b : origB,
-  };
+// ── Cleanup helpers (a safety net in case a model still slips) ───────────────
+const TITLE_PREFIX = /^\s*(?:\*\*)?\s*(?:what you missed|water cooler|hot takes)\s*(?:\*\*)?\s*:\s*/i;
+const cleanText = s => (typeof s === "string" ? s.replace(TITLE_PREFIX, "").trim() : "");
+
+function cleanPoints(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : [])
+    .map(p => cleanText(p).replace(/^\s*[-*•]\s*/, "").trim())
+    .filter(p => p && !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase()));
+}
+
+function cleanTakes(list) {
+  const byLabel = new Map();
+  (Array.isArray(list) ? list : []).forEach(t => {
+    const label  = String(t?.label || "").trim().toUpperCase();
+    const rating = String(t?.rating || "").trim().toUpperCase();
+    const take   = cleanText(t?.take);
+    if (LABELS.includes(label) && GRADES.includes(rating) && take && !byLabel.has(label)) {
+      byLabel.set(label, { label, rating, take });
+    }
+  });
+  return LABELS.filter(l => byLabel.has(l)).map(l => byLabel.get(l)); // always in the same order
 }
 
 function fmtDate(iso) {
@@ -127,16 +189,6 @@ function buildFacts(d) {
     next ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}` : null,
   ].filter(Boolean);
   return { text: lines.join("\n"), hasGames: done.length > 0 };
-}
-
-function parseTakes(raw) {
-  const out = [];
-  raw.split("\n").forEach(line => {
-    const clean = line.replace(/[*_`#>]/g, "").replace(/^\s*[-•\d.)]+\s*/, "").trim();
-    const m = clean.match(/^([A-Za-z ]{3,20}):\s*([A-F][+-]?)\s*\|\s*(.+)$/);
-    if (m) out.push({ label: m[1].trim().toUpperCase(), rating: m[2], take: m[3].trim() });
-  });
-  return out;
 }
 
 export default async function handler(req, res) {
@@ -160,33 +212,36 @@ export default async function handler(req, res) {
       });
     }
 
-    const translated = await callGemini(WRITER_RULES, `Facts:\n${facts.text}`, WRITER);
+    const draft = await callGemini(WRITER_RULES, `Facts:\n${facts.text}`, WRITER, RECAP_SCHEMA);
 
-    const parts     = translated.split("|||").map(s => s.trim());
-    const rawMissed = parts[0] || "";
-    const rawTakes  = parts[1] || "";
-    const rawCooler = parts[2] || "";
+    let missed = cleanText(draft.whatYouMissed);
+    let points = cleanPoints(draft.waterCooler);
+    const hotTakes = cleanTakes(draft.hotTakes);
 
-    let missed = rawMissed;
-    let cooler = rawCooler;
     try {
       const checked = await callGemini(
         CHECK_RULES,
-        `Facts:\n${facts.text}\n\nText A:\n${rawMissed}\n\nText B:\n${rawCooler}`,
-        CHECK
+        `Facts:\n${facts.text}\n\nRecap:\n${JSON.stringify({ whatYouMissed: missed, waterCooler: points })}`,
+        CHECK,
+        CHECK_SCHEMA
       );
-      ({ missed, cooler } = parseChecked(checked, rawMissed, rawCooler));
+      const checkedMissed = cleanText(checked.whatYouMissed);
+      const checkedPoints = cleanPoints(checked.waterCooler);
+      if (checkedMissed) missed = checkedMissed;
+      if (checkedPoints.length) points = checkedPoints;
     } catch (e) {
       console.error("[get-meat] fact check skipped:", e.message); // keep unchecked text rather than fail
     }
 
-    const hotTakes = parseTakes(rawTakes);
+    // A recap with nothing usable is an error, so it isn't cached and the app can retry
+    if (!missed && !hotTakes.length && !points.length) throw new Error("Gemini recap was empty");
 
     res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=600");
     return res.status(200).json({
       whatYouMissed: missed || "No recent games to recap yet.",
       hotTakes:      hotTakes.length ? hotTakes : null,
-      waterCooler:   cooler || "Check back after the next game.",
+      // The app shows one talking point per line
+      waterCooler:   points.length ? points.map(p => `- ${p}`).join("\n") : "Check back after the next game.",
     });
   } catch (err) {
     console.error("[get-meat]", err.message);

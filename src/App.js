@@ -223,7 +223,7 @@ button:focus-visible,a:focus-visible{outline:3px solid ${C.gold};outline-offset:
 const TABS = ["Home", "Schedule", "Roster", "Water Cooler"];
 
 // ─── Footer (shown on every screen) ───────────────────────────────────────
-const CONTACT_EMAIL = "YOUR_EMAIL_HERE"; // TODO: replace with the real contact address
+const CONTACT_EMAIL = "bandwagonsportsapp@gmail.com";
 
 function Footer() {
   return (

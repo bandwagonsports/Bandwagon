@@ -123,32 +123,49 @@ const RECAP_SCHEMA = {
   propertyOrdering: ["whatYouMissed", "hotTakes", "waterCooler"],
 };
 
+// The checker doesn't rewrite the recap. It says PASS, or lists only the specific lines that need fixing.
+const CHECK_FIELDS = ["WHAT_YOU_MISSED", "WATER_COOLER_1", "WATER_COOLER_2", "WATER_COOLER_3", ...LABELS];
 const CHECK_SCHEMA = {
   type: "OBJECT",
   properties: {
-    whatYouMissed: { type: "STRING" },
-    waterCooler:   { type: "ARRAY", items: { type: "STRING" } },
+    verdict: { type: "STRING", enum: ["PASS", "FIX"] },
+    fixes: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          field:     { type: "STRING", enum: CHECK_FIELDS },
+          problem:   { type: "STRING", description: "Short note on what is unsupported or wrong." },
+          corrected: { type: "STRING", description: "The full line rewritten with only the problem removed or fixed. Same tone and length." },
+        },
+        required: ["field", "problem", "corrected"],
+        propertyOrdering: ["field", "problem", "corrected"],
+      },
+    },
   },
-  required: ["whatYouMissed", "waterCooler"],
-  propertyOrdering: ["whatYouMissed", "waterCooler"],
+  required: ["verdict", "fixes"],
+  propertyOrdering: ["verdict", "fixes"],
 };
 
 const WRITER_RULES = `
 You are a casual sports explainer for fans who skip games. Use ONLY the facts you are given. Never invent player names, stats, injuries or events.
-You only know final scores, so never describe how a game unfolded (comebacks, leads, late drama).
+You only know final scores, records, opponents, home/away and dates. So never describe how a game unfolded:
+no comebacks, leads, "final minutes", "clutch", quarters/periods/innings, or who played well. Never mention playoffs, standings or travel unless they're in the facts.
 Fill in:
-- whatYouMissed: 2 sentences, past tense, like texting a friend. Have some personality.
-- hotTakes: exactly one grade for each of OFFENSE, DEFENSE, COACHING, MOMENTUM, OVERALL. Blunt but fair.
-- waterCooler: 2-3 different conversational talking points a fan could say at work. No jargon, no repeats.
+- whatYouMissed: 2 sentences, past tense, like texting a friend. Have some personality. Mention at least one real opponent and score.
+- hotTakes: exactly one grade for each of OFFENSE, DEFENSE, COACHING, MOMENTUM, OVERALL. Blunt but fair, judged only from scores, results and record.
+- waterCooler: 2-3 different conversational talking points a fan could say at work. No jargon, no repeats, no plain list of scores.
 Never put section titles or labels inside the text.
 `.trim();
 
 const CHECK_RULES = `
-You are a fact checker. You get a sports recap and a list of facts.
-Fix only words that contradict the facts (scores, team names, win/loss, dates), remove invented player names or stats,
-and remove descriptions of how a game unfolded (comebacks, leads) since only final scores are known.
-Keep everything else word for word: same tone, same jokes, same number of talking points.
-If nothing is wrong, return the recap exactly unchanged.
+You are a fact checker for a casual sports recap. You get the facts and the recap's lines, each with a field name.
+Flag a line ONLY if it:
+- contradicts the facts (wrong score, opponent, win/loss, record, date, home/away), or
+- states something the facts can't support: player names, stats, injuries, how a game unfolded (comebacks, leads, final minutes, clutch plays, quarters/periods), playoffs/standings, or travel details.
+Do NOT flag opinions, grades, jokes, predictions phrased as opinion ("they need to tighten up"), or style.
+If no line needs fixing, return verdict PASS with an empty fixes list.
+Otherwise return verdict FIX and one entry per flagged line. In "corrected", rewrite that whole line keeping its tone, jokes and length, changing only what's wrong.
 `.trim();
 
 // ── Cleanup helpers (a safety net in case a model still slips) ───────────────
@@ -173,6 +190,29 @@ function cleanTakes(list) {
     }
   });
   return LABELS.filter(l => byLabel.has(l)).map(l => byLabel.get(l)); // always in the same order
+}
+
+// Applies the checker's line-by-line fixes. A PASS (or anything unusable) keeps the original writing untouched.
+function applyFixes(checked, recap) {
+  let { missed, points, hotTakes } = recap;
+  if (checked?.verdict !== "FIX" || !Array.isArray(checked.fixes)) return recap;
+  points = [...points];
+  hotTakes = hotTakes.map(t => ({ ...t }));
+  checked.fixes.forEach(f => {
+    const text = cleanText(f?.corrected).replace(/^\s*[-*•]\s*/, "");
+    if (!text) return; // never blank out a line
+    let applied = false;
+    if (f.field === "WHAT_YOU_MISSED") { missed = text; applied = true; }
+    else if (/^WATER_COOLER_[123]$/.test(f.field)) {
+      const i = Number(f.field.slice(-1)) - 1;
+      if (i < points.length) { points[i] = text; applied = true; }
+    } else {
+      const t = hotTakes.find(h => h.label === f.field);
+      if (t) { t.take = text; applied = true; } // the grade itself is opinion and stays
+    }
+    if (applied) console.log(`[get-meat] fact check fixed ${f.field}: ${f.problem || ""}`);
+  });
+  return { missed, points: cleanPoints(points), hotTakes };
 }
 
 function fmtDate(iso) {
@@ -215,20 +255,17 @@ export default async function handler(req, res) {
     const draft = await callGemini(WRITER_RULES, `Facts:\n${facts.text}`, WRITER, RECAP_SCHEMA);
 
     let missed = cleanText(draft.whatYouMissed);
-    let points = cleanPoints(draft.waterCooler);
-    const hotTakes = cleanTakes(draft.hotTakes);
+    let points = cleanPoints(draft.waterCooler).slice(0, 3);
+    let hotTakes = cleanTakes(draft.hotTakes);
 
     try {
-      const checked = await callGemini(
-        CHECK_RULES,
-        `Facts:\n${facts.text}\n\nRecap:\n${JSON.stringify({ whatYouMissed: missed, waterCooler: points })}`,
-        CHECK,
-        CHECK_SCHEMA
-      );
-      const checkedMissed = cleanText(checked.whatYouMissed);
-      const checkedPoints = cleanPoints(checked.waterCooler);
-      if (checkedMissed) missed = checkedMissed;
-      if (checkedPoints.length) points = checkedPoints;
+      const lines = [
+        missed ? `WHAT_YOU_MISSED: ${missed}` : null,
+        ...points.map((p, i) => `WATER_COOLER_${i + 1}: ${p}`),
+        ...hotTakes.map(t => `${t.label} (grade ${t.rating}): ${t.take}`),
+      ].filter(Boolean).join("\n");
+      const checked = await callGemini(CHECK_RULES, `Facts:\n${facts.text}\n\nRecap lines:\n${lines}`, CHECK, CHECK_SCHEMA);
+      ({ missed, points, hotTakes } = applyFixes(checked, { missed, points, hotTakes }));
     } catch (e) {
       console.error("[get-meat] fact check skipped:", e.message); // keep unchecked text rather than fail
     }

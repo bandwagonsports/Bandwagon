@@ -5,6 +5,57 @@
  */
 import { validTeam, espn } from "./_espn.js";
 
+// Familiar positions first, in the order fans think of them. Small related groups are merged
+// (e.g. OT/G/C → Offensive Line). Anything not listed lands in "Other Positions" at the end.
+// `abbr` matches ESPN's position abbreviation; `names` matches its full position name.
+const POSITION_ORDER = {
+  NFL: [
+    { label: "Quarterback",    abbr: ["QB"] },
+    { label: "Running Back",   abbr: ["RB", "HB"],            names: ["Running Back", "Halfback"] },
+    { label: "Wide Receiver",  abbr: ["WR"] },
+    { label: "Tight End",      abbr: ["TE"] },
+    { label: "Offensive Line", abbr: ["OT", "T", "G", "OG", "C", "OL"], names: ["Offensive Tackle", "Guard", "Center", "Offensive Lineman"] },
+    { label: "Defensive Line", abbr: ["DE", "DT", "NT", "DL"], names: ["Defensive End", "Defensive Tackle", "Nose Tackle", "Defensive Lineman"] },
+    { label: "Linebacker",     abbr: ["LB", "OLB", "ILB", "MLB"] },
+    { label: "Cornerback",     abbr: ["CB"] },
+    { label: "Safety",         abbr: ["S", "FS", "SS"],        names: ["Safety", "Free Safety", "Strong Safety"] },
+  ],
+  NBA: [
+    { label: "Guard",   abbr: ["G", "PG", "SG"], names: ["Guard", "Point Guard", "Shooting Guard"] },
+    { label: "Forward", abbr: ["F", "SF", "PF"], names: ["Forward", "Small Forward", "Power Forward"] },
+    { label: "Center",  abbr: ["C"] },
+  ],
+  MLB: [
+    { label: "Starting Pitcher",  abbr: ["SP"] },
+    { label: "Relief Pitcher",    abbr: ["RP", "P"],  names: ["Relief Pitcher", "Pitcher"] },
+    { label: "Catcher",           abbr: ["C"] },
+    { label: "Infield",           abbr: ["1B", "2B", "3B", "SS", "IF"], names: ["First Baseman", "Second Baseman", "Third Baseman", "Shortstop", "Infielder"] },
+    { label: "Outfield",          abbr: ["LF", "CF", "RF", "OF"],       names: ["Left Fielder", "Center Fielder", "Right Fielder", "Outfielder"] },
+    { label: "Designated Hitter", abbr: ["DH"] },
+  ],
+  NHL: [
+    { label: "Center",  abbr: ["C"] },
+    { label: "Wing",    abbr: ["LW", "RW", "W"], names: ["Left Wing", "Right Wing", "Winger"] },
+    { label: "Defense", abbr: ["D"],             names: ["Defense", "Defenseman"] },
+    { label: "Goalie",  abbr: ["G"],             names: ["Goaltender", "Goalie"] },
+  ],
+  FIFA: [
+    { label: "Forward",    abbr: ["F", "FW", "ST"], names: ["Forward", "Striker"] },
+    { label: "Midfielder", abbr: ["M", "MF"],       names: ["Midfielder"] },
+    { label: "Defender",   abbr: ["D", "DF"],       names: ["Defender"] },
+    { label: "Goalkeeper", abbr: ["G", "GK"],       names: ["Goalkeeper"] },
+  ],
+};
+const OTHER = "Other Positions";
+
+function groupFor(sport, abbr, name) {
+  const a = (abbr || "").toUpperCase();
+  const n = (name || "").toLowerCase();
+  const hit = (POSITION_ORDER[sport] || []).find(g =>
+    g.abbr.includes(a) || (g.names || [g.label]).some(x => x.toLowerCase() === n));
+  return hit ? hit.label : OTHER;
+}
+
 export default async function handler(req, res) {
   const { teamId, sport } = req.query;
   if (!validTeam(sport, teamId)) return res.status(400).json({ error: "Unknown team.", roster: [] });
@@ -22,18 +73,23 @@ export default async function handler(req, res) {
     flat.forEach(a => {
       const name = a.fullName || a.displayName;
       if (!name) return;
-      const pos = a.position?.displayName || a.position?.name || a.position?.abbreviation || "Other";
+      const fullPos = a.position?.displayName || a.position?.name || "";
+      const abbr    = a.position?.abbreviation || "";
+      const pos     = groupFor(sport, abbr, fullPos);
       if (!groups.has(pos)) groups.set(pos, []);
       groups.get(pos).push({
         id:       a.id,
         name,
         number:   a.jersey ?? null,
         age:      a.age ?? null,
-        position: a.position?.abbreviation || pos,
+        // The exact position still shows under each name; spelled out in "Other" since those are less familiar
+        position: (pos === OTHER ? fullPos || abbr : abbr || fullPos) || "—",
       });
     });
 
-    const roster = [...groups.entries()].map(([pos, players]) => ({ pos, players }));
+    // Familiar groups in the set order, then "Other Positions" last
+    const order = [...(POSITION_ORDER[sport] || []).map(g => g.label), OTHER];
+    const roster = order.filter(pos => groups.has(pos)).map(pos => ({ pos, players: groups.get(pos) }));
     res.setHeader("Cache-Control", roster.length ? "s-maxage=86400, stale-while-revalidate=3600" : "s-maxage=300");
     return res.status(200).json({ roster });
   } catch (err) {

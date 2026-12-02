@@ -80,6 +80,7 @@ async function callGemini(system, prompt, cfg) {
 
 const WRITER_RULES = `
 You are a casual sports explainer for fans who skip games. Use ONLY the facts you are given. Never invent player names, stats, injuries or events.
+You only know final scores, so never describe how a game unfolded (comebacks, leads, late drama).
 Write exactly 3 sections separated by |||:
 1) WHAT YOU MISSED: 2 sentences, past tense, like texting a friend.
 2) HOT TAKES: 5 grades, one per line, format exactly: LABEL: GRADE | sentence
@@ -89,9 +90,28 @@ Output only the 3 sections divided by |||. No headers, no extra text.
 `.trim();
 
 const CHECK_RULES = `
-You are a fact checker. Fix any score, team name or outcome in Text A and Text B that contradicts the facts. Remove any invented player names or stats.
-Output ONLY the corrected Text A and Text B separated by |||. If already accurate, return them unchanged. No labels, no commentary.
+You are a fact checker. Fix any score, team name or outcome in Text A and Text B that contradicts the facts. Remove any invented player names or stats, and any description of how a game unfolded (comebacks, leads) since only final scores are known.
+Output format: the corrected Text A, then a line containing only |||, then the corrected Text B.
+Do NOT write the words "Text A" or "Text B". If already accurate, return them unchanged. No commentary.
 `.trim();
+
+// Reads the fact checker's answer. Handles both "A ||| B" and the "Text A: ... Text B: ..." style
+// some models use anyway. Anything that can't be read cleanly keeps the original text.
+function parseChecked(raw, origA, origB) {
+  let a = "", b = "";
+  if (raw.includes("|||")) {
+    [a = "", b = ""] = raw.split("|||");
+  } else {
+    const m = raw.match(/(?:\*\*)?\s*Text A\s*(?:\*\*)?\s*:?\s*(?:\*\*)?\s*([\s\S]*?)\s*(?:\*\*)?\s*Text B\s*(?:\*\*)?\s*:?\s*(?:\*\*)?\s*([\s\S]*)$/i);
+    if (m) { a = m[1]; b = m[2]; }
+  }
+  const strip = s => s.replace(/^\s*(?:\*\*)?\s*Text [AB]\s*(?:\*\*)?\s*:?\s*(?:\*\*)?[ \t]*/i, "").trim();
+  a = strip(a); b = strip(b);
+  return {
+    missed: a && !/Text [AB]\s*:/i.test(a) ? a : origA,
+    cooler: b && !/Text [AB]\s*:/i.test(b) ? b : origB,
+  };
+}
 
 function fmtDate(iso) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
@@ -155,9 +175,7 @@ export default async function handler(req, res) {
         `Facts:\n${facts.text}\n\nText A:\n${rawMissed}\n\nText B:\n${rawCooler}`,
         CHECK
       );
-      const cp = checked.split("|||").map(s => s.trim());
-      if (cp[0]) missed = cp[0];
-      if (cp[1]) cooler = cp[1];
+      ({ missed, cooler } = parseChecked(checked, rawMissed, rawCooler));
     } catch (e) {
       console.error("[get-meat] fact check skipped:", e.message); // keep unchecked text rather than fail
     }

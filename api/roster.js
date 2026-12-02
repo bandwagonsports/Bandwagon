@@ -48,6 +48,30 @@ const POSITION_ORDER = {
 };
 const OTHER = "Other Positions";
 
+// ── Depth order ─────────────────────────────────────────────────────────────
+// ESPN's depth charts list each position's players in order (starter first). We give every player
+// their best (lowest) spot. Situational charts (special teams, power play, penalty kill) only count
+// for players who aren't on a main chart, so e.g. a punt returner doesn't jump to the top of the WRs.
+const SITUATIONAL = /special teams|power play|penalty kill/i;
+
+function depthRanks(data) {
+  const main = new Map(), extra = new Map();
+  (data?.depthchart || []).forEach(chart => {
+    const target = SITUATIONAL.test(chart?.name || "") ? extra : main;
+    // Rank = depth first (starters, then 2nd string...), then the chart's slot order to break ties
+    // (WR1 before WR2; LT, LG, C, RG, RT left to right).
+    Object.values(chart?.positions || {}).forEach((slot, slotIndex) => {
+      (slot?.athletes || []).forEach((a, depth) => {
+        const id = String(a?.id ?? "");
+        const rank = depth * 1000 + slotIndex;
+        if (id && (!target.has(id) || rank < target.get(id))) target.set(id, rank);
+      });
+    });
+  });
+  extra.forEach((r, id) => { if (!main.has(id)) main.set(id, 1e6 + r); }); // after everyone on a main chart
+  return main;
+}
+
 function groupFor(sport, abbr, name) {
   const a = (abbr || "").toUpperCase();
   const n = (name || "").toLowerCase();
@@ -61,7 +85,12 @@ export default async function handler(req, res) {
   if (!validTeam(sport, teamId)) return res.status(400).json({ error: "Unknown team.", roster: [] });
 
   try {
-    const data = await espn(sport, `/teams/${teamId}/roster`);
+    // Depth chart is optional: if ESPN has none (World Cup) or it fails, players keep ESPN's roster order
+    const [data, depth] = await Promise.all([
+      espn(sport, `/teams/${teamId}/roster`),
+      espn(sport, `/teams/${teamId}/depthcharts`).catch(() => null),
+    ]);
+    const ranks = depthRanks(depth);
 
     const flat = [];
     (data.athletes || []).forEach(entry => {
@@ -89,7 +118,13 @@ export default async function handler(req, res) {
 
     // Familiar groups in the set order, then "Other Positions" last
     const order = [...(POSITION_ORDER[sport] || []).map(g => g.label), OTHER];
-    const roster = order.filter(pos => groups.has(pos)).map(pos => ({ pos, players: groups.get(pos) }));
+    // Within each group: best depth spot first (QB1, QB2, ...); players not on a depth chart go last.
+    // Array sort is stable, so ties keep ESPN's original order.
+    const rankOf = p => ranks.get(String(p.id)) ?? Infinity;
+    const roster = order.filter(pos => groups.has(pos)).map(pos => ({
+      pos,
+      players: [...groups.get(pos)].sort((a, b) => rankOf(a) - rankOf(b)),
+    }));
     res.setHeader("Cache-Control", roster.length ? "s-maxage=86400, stale-while-revalidate=3600" : "s-maxage=300");
     return res.status(200).json({ roster });
   } catch (err) {

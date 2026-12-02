@@ -1,0 +1,8 @@
+# Installed packages and build output: Vercel recreates these itself
+node_modules/
+build/
+
+# Secret settings: never upload
+.env
+.env.*
+.vercel/

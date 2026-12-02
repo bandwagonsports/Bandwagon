@@ -1,101 +1,178 @@
 /**
- * api/get-meat.js — 3-agent sequential Gemini pipeline
- * Cached 1 hour. All users share cached response per team.
+ * api/get-meat.js — recap content for one team
+ * Cached 1 hour (shared by all users). Failures are never cached.
  *
- * Agent A (Scout)       — extracts facts from raw API-Sports data
- * Agent B (Translator)  — rewrites in casual fan tone, produces 3 outputs
- * Agent C (Fact Checker)— validates What You Missed + Water Cooler only
- *                         Hot Takes are opinion — skip fact check (by design)
+ * Scout       — plain code: turns real ESPN results into a fact sheet (no LLM, no hallucination, no tokens)
+ * Translator  — Gemini: casual "What You Missed", Hot Takes, Water Cooler, separated by |||
+ * Fact Checker— Gemini: validates What You Missed + Water Cooler only (Hot Takes are opinion)
+ * Calls run sequentially to respect the free-tier rate limit.
  */
+import { validTeam, getTeamData } from "./_espn.js";
 
-async function fetchGames(teamId) {
-  const r    = await fetch(`https://www.thesportsdb.com/api/v1/json/123/eventslast.php?id=${teamId}`);
-  const data = await r.json();
-  return data.results || [];
+// ── Model settings: change these in Vercel → Settings → Environment Variables, no code edit needed.
+//   GEMINI_MODEL           primary model (default gemini-2.5-flash-lite)
+//   GEMINI_FALLBACK_MODEL  used when the primary hits its rate limit (HTTP 429). Set to empty to turn off.
+// If 2.5-flash-lite is ever retired, swap them: GEMINI_MODEL=gemini-3.5-flash-lite and
+// GEMINI_FALLBACK_MODEL empty. (Don't use gemini-2.5-flash: Google shut it down on Dec 1, 2026.)
+const PRIMARY_MODEL  = (process.env.GEMINI_MODEL || "gemini-2.5-flash-lite").trim();
+const FALLBACK_MODEL = (process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.5-flash-lite").trim();
+
+// Per-job settings for 2.5 models. Thinking tokens count against maxOutputTokens, so thinking is off.
+// If the fact checker starts missing mistakes, try CHECK = { maxOutputTokens: 1536, thinkingBudget: 256, ... }.
+const WRITER = { maxOutputTokens: 1024, thinkingBudget: 0, temperature: 0.7 };
+const CHECK  = { maxOutputTokens: 1024, thinkingBudget: 0, temperature: 0.2 };
+
+// Gemini 3 and newer use different settings: thinking can't be fully off (lowest is "minimal"),
+// temperature is ignored (Google says to remove it), and thinking still uses the output allowance,
+// so give them extra room.
+const isGen3Plus = model => /^gemini-(\d+)/.test(model) && Number(model.match(/^gemini-(\d+)/)[1]) >= 3;
+
+function generationConfigFor(model, cfg) {
+  if (isGen3Plus(model)) {
+    return { maxOutputTokens: cfg.maxOutputTokens * 2, thinkingConfig: { thinkingLevel: "minimal" } };
+  }
+  return {
+    maxOutputTokens: cfg.maxOutputTokens,
+    temperature: cfg.temperature,
+    thinkingConfig: { thinkingBudget: cfg.thinkingBudget },
+  };
 }
 
-async function callGemini(prompt) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) await new Promise(r => setTimeout(r, 2000 * attempt));
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${process.env.GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 220, temperature: 0.7 },
-        }),
-      }
-    );
-    if (res.status === 429) continue; // wait and retry
-    if (!res.ok) throw new Error(`Gemini error: ${res.status}`);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function requestModel(model, system, prompt, cfg) {
+  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: generationConfigFor(model, cfg),
+    }),
+  });
+}
+
+async function callGemini(system, prompt, cfg) {
+  const models = [PRIMARY_MODEL];
+  if (FALLBACK_MODEL && FALLBACK_MODEL !== PRIMARY_MODEL) models.push(FALLBACK_MODEL);
+
+  let lastStatus;
+  for (const model of models) {
+    let res = await requestModel(model, system, prompt, cfg);
+    if (res.status === 503) {            // temporarily overloaded: one short retry on the same model
+      await sleep(2000);
+      res = await requestModel(model, system, prompt, cfg);
+    }
+    if (res.status === 429) {            // rate limited: move on to the fallback model
+      lastStatus = 429;
+      console.warn(`[get-meat] ${model} rate limited, trying fallback`);
+      continue;
+    }
+    if (!res.ok) throw new Error(`Gemini ${model} error: ${res.status}`);
     const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+    // Skip any "thought" parts so only the real answer is used
+    const text = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
+    if (!text) throw new Error(`Gemini ${model} returned empty text`);
+    return text;
   }
-  throw new Error("Gemini rate-limited after 3 attempts.");
+  throw new Error(`Gemini rate limited on all models (${models.join(", ")}): ${lastStatus}`);
+}
+
+const WRITER_RULES = `
+You are a casual sports explainer for fans who skip games. Use ONLY the facts you are given. Never invent player names, stats, injuries or events.
+Write exactly 3 sections separated by |||:
+1) WHAT YOU MISSED: 2 sentences, past tense, like texting a friend.
+2) HOT TAKES: 5 grades, one per line, format exactly: LABEL: GRADE | sentence
+   Labels must be: OFFENSE, DEFENSE, COACHING, MOMENTUM, OVERALL. GRADE is A+ to F. Blunt but fair.
+3) WATER COOLER: 2-3 bullet points starting with a dash, conversational, no jargon.
+Output only the 3 sections divided by |||. No headers, no extra text.
+`.trim();
+
+const CHECK_RULES = `
+You are a fact checker. Fix any score, team name or outcome in Text A and Text B that contradicts the facts. Remove any invented player names or stats.
+Output ONLY the corrected Text A and Text B separated by |||. If already accurate, return them unchanged. No labels, no commentary.
+`.trim();
+
+function fmtDate(iso) {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+}
+
+function buildFacts(d) {
+  const done = d.games.filter(g => g.completed && g.result).slice(-3);
+  const next = d.games.find(g => !g.completed && !g.canceled);
+  const lines = [
+    `Team: ${d.teamName}`,
+    d.record ? `Season record: ${d.record}` : null,
+    ...done.map(g => `${fmtDate(g.date)}: ${g.result} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`),
+    next ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}` : null,
+  ].filter(Boolean);
+  return { text: lines.join("\n"), hasGames: done.length > 0 };
+}
+
+function parseTakes(raw) {
+  const out = [];
+  raw.split("\n").forEach(line => {
+    const clean = line.replace(/[*_`#>]/g, "").replace(/^\s*[-•\d.)]+\s*/, "").trim();
+    const m = clean.match(/^([A-Za-z ]{3,20}):\s*([A-F][+-]?)\s*\|\s*(.+)$/);
+    if (m) out.push({ label: m[1].trim().toUpperCase(), rating: m[2], take: m[3].trim() });
+  });
+  return out;
 }
 
 export default async function handler(req, res) {
-  const { teamId, teamName, sport, season } = req.query;
-  if (!teamId) return res.status(400).json({ error: "Missing teamId." });
-  if (!process.env.GEMINI_API_KEY)         return res.status(500).json({ error: "GEMINI_API_KEY not set." });
-  if (!process.env.APISPORTS_KEY)          return res.status(500).json({ error: "APISPORTS_KEY not set." });
+  const { teamId, sport } = req.query;
+  if (!validTeam(sport, teamId)) return res.status(400).json({ error: "Unknown team." });
+  if (!process.env.GEMINI_API_KEY) {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(500).json({ error: "GEMINI_API_KEY not set." });
+  }
 
   try {
-const games      = await fetchGames(teamId);
-const rawSummary = JSON.stringify(games.slice(0, 3));
+    const d     = await getTeamData(sport, teamId);
+    const facts = buildFacts(d);
 
-    // --- START OF NEW CONSOLIDATED LOGIC ---
-    const masterPrompt = `
-      You are a sports analyst and casual fan explainer. 
-      Context: Here are the 3 most recent games for ${teamName}: ${rawSummary}
+    if (!facts.hasGames) {
+      res.setHeader("Cache-Control", "s-maxage=600");
+      return res.status(200).json({
+        whatYouMissed: "No recent games to recap yet.",
+        hotTakes: null,
+        waterCooler: "Check back after the next game.",
+      });
+    }
 
-      Step 1: Extract the facts (scores, record, performers).
-      Step 2: Based on those facts, write exactly 3 sections separated by |||:
+    const translated = await callGemini(WRITER_RULES, `Facts:\n${facts.text}`, WRITER);
 
-      1) WHAT YOU MISSED: 2 sentences, past tense, like texting a friend.
-      2) HOT TAKES: 5 lines exactly, one per line, format: LABEL: GRADE | sentence
-         Labels: OFFENSE, DEFENSE, COACHING, STAR PLAYER, OVERALL
-      3) WATER COOLER: 2-3 conversational bullet points starting with dash.
+    const parts     = translated.split("|||").map(s => s.trim());
+    const rawMissed = parts[0] || "";
+    const rawTakes  = parts[1] || "";
+    const rawCooler = parts[2] || "";
 
-      Fact-check yourself before responding. Output ONLY the 3 sections divided by |||.
-    `.trim();
+    let missed = rawMissed;
+    let cooler = rawCooler;
+    try {
+      const checked = await callGemini(
+        CHECK_RULES,
+        `Facts:\n${facts.text}\n\nText A:\n${rawMissed}\n\nText B:\n${rawCooler}`,
+        CHECK
+      );
+      const cp = checked.split("|||").map(s => s.trim());
+      if (cp[0]) missed = cp[0];
+      if (cp[1]) cooler = cp[1];
+    } catch (e) {
+      console.error("[get-meat] fact check skipped:", e.message); // keep unchecked text rather than fail
+    }
 
-    const responseText = await callGemini(masterPrompt);
-    const parts = responseText.split("|||").map(s => s.trim());
+    const hotTakes = parseTakes(rawTakes);
 
-    // Assigning the single-shot response to your existing variables
-    const checkedMissed = parts[0] || "No recent summary available.";
-    const rawTakes     = parts[1] || "";
-    const checkedCooler = parts[2] || "Check back soon for more updates.";
-    // --- END OF NEW CONSOLIDATED LOGIC ---
-
-    // Parse Hot Takes into structured array
-    const hotTakes = [];
-    rawTakes.split("\n").filter(l => l.includes("|")).forEach(line => {
-      const colonIdx = line.indexOf(":");
-      const pipeIdx  = line.indexOf("|");
-      if (colonIdx === -1 || pipeIdx === -1) return;
-      const label  = line.substring(0, colonIdx).trim().toUpperCase();
-      const grade  = line.substring(colonIdx + 1, pipeIdx).trim();
-      const take   = line.substring(pipeIdx + 1).trim();
-      if (label && grade && take) hotTakes.push({ label, rating: grade, take });
-    });
-
-    res.setHeader("Cache-Control", "s-maxage=10800, stale-while-revalidate=3600");
+    res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=600");
     return res.status(200).json({
-      whatYouMissed: checkedMissed || "No recent games found.",
-      hotTakes:      hotTakes.length > 0 ? hotTakes : null,
-      waterCooler:   checkedCooler || "Check back after the next game.",
+      whatYouMissed: missed || "No recent games to recap yet.",
+      hotTakes:      hotTakes.length ? hotTakes : null,
+      waterCooler:   cooler || "Check back after the next game.",
     });
-
   } catch (err) {
     console.error("[get-meat]", err.message);
-    return res.status(200).json({
-      whatYouMissed: "The Professor is reviewing the tape. Check back in a moment.",
-      hotTakes:      null,
-      waterCooler:   "Agents are huddling. Refresh in a few seconds.",
-    });
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(502).json({ error: "Recap unavailable." });
   }
 }

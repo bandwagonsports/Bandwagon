@@ -1,4 +1,3 @@
-import { Search, Award, Shield, Zap, ChevronRight, Layout, RefreshCw, Trophy, Users, BarChart3, Info } from "lucide-react";
 import { useState, useEffect, useMemo, useCallback } from "react";
 
 // ─── Worn All-Star Palette ────────────────────────────────────────────────
@@ -18,9 +17,7 @@ const C = {
 const GRAIN = `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E")`;
 
 // ─── Teams & Leagues ──────────────────────────────────────────────────────
-// teamId = API-Sports numeric ID
-// leagueId = API-Sports league ID for standings
-// season = current active season string
+// id = ESPN team ID (must match api/_teams.js; verify at /api/check after deploying)
 
 const SPORTS = [
   { id: "NFL",  label: "NFL",      emoji: "🏈" },
@@ -30,51 +27,54 @@ const SPORTS = [
   { id: "FIFA", label: "World Cup",emoji: "🌍" },
 ];
 
-const LEAGUE_META = {
-  NFL:  { leagueId: "4391", season: "2025" },
-  NBA:  { leagueId: "4387", season: "2025-2026" },
-  MLB:  { leagueId: "4424", season: "2026" },
-  NHL:  { leagueId: "4380", season: "2025-2026" },
-};
-
 const TEAMS = {
   NFL: [
-    { id: "134936", name: "Eagles",   city: "Philadelphia",  color: "#004C54", accent: "#A5ACAF" },
-    { id: "134934", name: "Cowboys",  city: "Dallas",        color: "#003594", accent: "#869397" },
-    { id: "134931", name: "Chiefs",   city: "Kansas City",   color: "#E31837", accent: "#FFB81C" },
-    { id: "134948", name: "49ers",    city: "San Francisco", color: "#AA0000", accent: "#B3995D" },
-    { id: "134940", name: "Packers",  city: "Green Bay",     color: "#203731", accent: "#FFB612" },
-    { id: "134918", name: "Bills",    city: "Buffalo",       color: "#00338D", accent: "#C60C30" },
-    { id: "134920", name: "Patriots", city: "New England",   color: "#002244", accent: "#C60C30" },
-    { id: "134935", name: "Giants",   city: "New York",      color: "#0B2265", accent: "#A71930" },
+    { id: "21", name: "Eagles",   city: "Philadelphia",  color: "#004C54", accent: "#A5ACAF" },
+    { id: "6", name: "Cowboys",  city: "Dallas",        color: "#003594", accent: "#869397" },
+    { id: "12", name: "Chiefs",   city: "Kansas City",   color: "#E31837", accent: "#FFB81C" },
+    { id: "25", name: "49ers",    city: "San Francisco", color: "#AA0000", accent: "#B3995D" },
+    { id: "9", name: "Packers",  city: "Green Bay",     color: "#203731", accent: "#FFB612" },
+    { id: "2", name: "Bills",    city: "Buffalo",       color: "#00338D", accent: "#C60C30" },
+    { id: "17", name: "Patriots", city: "New England",   color: "#002244", accent: "#C60C30" },
+    { id: "19", name: "Giants",   city: "NY Giants",     color: "#0B2265", accent: "#A71930" },
   ],
   NBA: [
-    { id: "134867", name: "Lakers",   city: "Los Angeles",   color: "#552583", accent: "#FDB927" },
-    { id: "134860", name: "Celtics",  city: "Boston",        color: "#007A33", accent: "#BA9653" },
-    { id: "134865", name: "Warriors", city: "Golden State",  color: "#1D428A", accent: "#FFC72C" },
-    { id: "134863", name: "76ers",    city: "Philadelphia",  color: "#006BB6", accent: "#F58426" },
-    { id: "134882", name: "Heat",     city: "Miami",         color: "#98002E", accent: "#F9A01B" },
-    { id: "134870", name: "Bulls",    city: "Chicago",       color: "#CE1141", accent: "#cccccc" },
-    { id: "134885", name: "Nuggets",  city: "Denver",        color: "#0E2240", accent: "#FEC524" },
-    { id: "134874", name: "Bucks",    city: "Milwaukee",     color: "#00471B", accent: "#EEE1C6" },
+    { id: "13", name: "Lakers",   city: "Los Angeles",   color: "#552583", accent: "#FDB927" },
+    { id: "2", name: "Celtics",  city: "Boston",        color: "#007A33", accent: "#BA9653" },
+    { id: "9", name: "Warriors", city: "Golden State",  color: "#1D428A", accent: "#FFC72C" },
+    { id: "20", name: "76ers",    city: "Philadelphia",  color: "#006BB6", accent: "#F58426" },
+    { id: "14", name: "Heat",     city: "Miami",         color: "#98002E", accent: "#F9A01B" },
+    { id: "4", name: "Bulls",    city: "Chicago",       color: "#CE1141", accent: "#cccccc" },
+    { id: "7", name: "Nuggets",  city: "Denver",        color: "#0E2240", accent: "#FEC524" },
+    { id: "15", name: "Bucks",    city: "Milwaukee",     color: "#00471B", accent: "#EEE1C6" },
   ],
   MLB: [
-    { id: "135260", name: "Yankees",  city: "New York",      color: "#003087", accent: "#E4002C" },
-    { id: "135252", name: "Red Sox",  city: "Boston",        color: "#BD3039", accent: "#aaaaaa" },
-    { id: "135272", name: "Dodgers",  city: "Los Angeles",   color: "#005A9C", accent: "#EF3E42" },
-    { id: "135256", name: "Astros",   city: "Houston",       color: "#002D62", accent: "#EB6E1F" },
-    { id: "135268", name: "Braves",   city: "Atlanta",       color: "#CE1141", accent: "#aaaaaa" },
-    { id: "135269", name: "Cubs",     city: "Chicago",       color: "#0E3386", accent: "#CC3433" },
-    { id: "135276", name: "Phillies", city: "Philadelphia",  color: "#E81828", accent: "#002D72" },
-    { id: "135279", name: "Giants",   city: "San Francisco", color: "#FD5A1E", accent: "#27251F" },
+    { id: "10", name: "Yankees",  city: "New York",      color: "#003087", accent: "#E4002C" },
+    { id: "2", name: "Red Sox",  city: "Boston",        color: "#BD3039", accent: "#aaaaaa" },
+    { id: "19", name: "Dodgers",  city: "Los Angeles",   color: "#005A9C", accent: "#EF3E42" },
+    { id: "18", name: "Astros",   city: "Houston",       color: "#002D62", accent: "#EB6E1F" },
+    { id: "15", name: "Braves",   city: "Atlanta",       color: "#CE1141", accent: "#aaaaaa" },
+    { id: "16", name: "Cubs",     city: "Chicago",       color: "#0E3386", accent: "#CC3433" },
+    { id: "22", name: "Phillies", city: "Philadelphia",  color: "#E81828", accent: "#002D72" },
+    { id: "26", name: "Giants",   city: "San Francisco", color: "#FD5A1E", accent: "#27251F" },
   ],
   NHL: [
-    { id: "134830", name: "Bruins",      city: "Boston",      color: "#7a5c00", accent: "#FFB81C" },
-    { id: "133642", name: "Rangers",     city: "New York",    color: "#0038A8", accent: "#CE1126" },
-    { id: "134844", name: "Penguins",    city: "Pittsburgh",  color: "#333333", accent: "#FCB514" },
-    { id: "134837", name: "Maple Leafs", city: "Toronto",     color: "#003E7E", accent: "#aaccee" },
-    { id: "134855", name: "Avalanche",   city: "Colorado",    color: "#6F263D", accent: "#aaaacc" },
-    { id: "134832", name: "Red Wings",   city: "Detroit",     color: "#CE1126", accent: "#cccccc" },
+    { id: "1", name: "Bruins",      city: "Boston",     color: "#7a5c00", accent: "#FFB81C" },
+    { id: "13", name: "Rangers",     city: "New York",   color: "#0038A8", accent: "#CE1126" },
+    { id: "16", name: "Penguins",    city: "Pittsburgh", color: "#333333", accent: "#FCB514" },
+    { id: "21", name: "Maple Leafs", city: "Toronto",    color: "#003E7E", accent: "#aaccee" },
+    { id: "17", name: "Avalanche",   city: "Colorado",   color: "#6F263D", accent: "#aaaacc" },
+    { id: "5", name: "Red Wings",   city: "Detroit",    color: "#CE1126", accent: "#cccccc" },
+  ],
+  FIFA: [
+    { id: "660",    name: "USA",       city: "Host Nation",   color: "#002868", accent: "#BF0A30" },
+    { id: "205",    name: "Brazil",    city: "5x Champions",  color: "#009C3B", accent: "#FFDF00" },
+    { id: "478",    name: "France",    city: "Defending",     color: "#002395", accent: "#ED2939" },
+    { id: "202",    name: "Argentina", city: "2022 Champs",   color: "#74ACDF", accent: "#FFFFFF" },
+    { id: "481",   name: "Germany",   city: "4x Champions",  color: "#000000", accent: "#DD0000" },
+    { id: "164",  name: "Spain",     city: "La Roja",       color: "#AA151B", accent: "#F1BF00" },
+    { id: "448",    name: "England",   city: "Three Lions",   color: "#012169", accent: "#FFFFFF" },
+    { id: "203",   name: "Mexico",    city: "El Tri",        color: "#006847", accent: "#FFFFFF" },
   ],
 };
 
@@ -104,10 +104,49 @@ function formatDate(dateStr) {
   } catch { return dateStr; }
 }
 
-function formatScore(game) {
-  if (!game) return "";
-  if (game.homeScore == null) return "Upcoming";
-  return `${game.home} ${game.homeScore} – ${game.awayScore} ${game.away}`;
+// "W 27–20 vs DAL"
+function scoreLine(g) {
+  if (!g) return "";
+  if (g.teamScore == null) return "Upcoming";
+  return `${g.result ? g.result + " " : ""}${g.teamScore}–${g.oppScore} ${g.homeAway === "home" ? "vs" : "@"} ${g.oppAbbr}`;
+}
+
+// Local-time YYYY-MM-DD key (used for calendar matching and streak days)
+function dayKey(d) {
+  const x = d instanceof Date ? d : new Date(d);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
+
+// ─── Saved state (browser localStorage; falls back silently if unavailable) ──
+const STORE_KEY = "bandwagon_v1";
+function loadSaved() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "null") || {};
+    const selSports = (raw.selSports || []).filter(s => TEAMS[s]);
+    const selTeams = {};
+    selSports.forEach(s => {
+      selTeams[s] = ((raw.selTeams || {})[s] || []).filter(id => TEAMS[s].some(t => t.id === id));
+    });
+    let streak = Number(raw.streak) || 0;
+    const last = raw.lastCheckIn || null;
+    const yest = new Date(); yest.setDate(yest.getDate() - 1);
+    const checkedIn = last === dayKey(new Date());
+    if (last && !checkedIn && last !== dayKey(yest)) streak = 0; // missed a day
+    const hasTeams = selSports.some(s => selTeams[s].length > 0);
+    return { selSports, selTeams, streak, lastCheckIn: last, checkedIn, screen: hasTeams ? "app" : "sports" };
+  } catch {
+    return { selSports: [], selTeams: {}, streak: 0, lastCheckIn: null, checkedIn: false, screen: "sports" };
+  }
+}
+
+function Shimmer({ lines = 3 }) {
+  return (
+    <div style={{ padding: "14px 0" }}>
+      {Array.from({ length: lines }).map((_, i) => (
+        <div key={i} className="pulse" style={{ height: 14, borderRadius: 6, background: C.bgDeep, marginBottom: 10, width: i === lines - 1 ? "60%" : "100%" }} />
+      ))}
+    </div>
+  );
 }
 
 // ─── CSS ──────────────────────────────────────────────────────────────────
@@ -138,10 +177,13 @@ const TABS = ["Home", "Schedule", "Roster", "Water Cooler"];
 
 // ─── Component ────────────────────────────────────────────────────────────
 export default function Bandwagon() {
+  // ── Saved state (read once)
+  const [saved] = useState(loadSaved);
+
   // ── Onboarding state
-  const [screen,    setScreen]    = useState("sports");
-  const [selSports, setSelSports] = useState([]);
-  const [selTeams,  setSelTeams]  = useState({});
+  const [screen,    setScreen]    = useState(saved.screen);
+  const [selSports, setSelSports] = useState(saved.selSports);
+  const [selTeams,  setSelTeams]  = useState(saved.selTeams);
   const [sportStep, setSportStep] = useState(0);
 
   // ── App state
@@ -149,19 +191,29 @@ export default function Bandwagon() {
   const [activeKey,  setActiveKey]  = useState(null);
   const [streakOpen, setStreakOpen] = useState(false);
   const [bumping,    setBumping]    = useState(false);
-  const [streak,     setStreak]     = useState(12);
-  const [checkedIn,  setCheckedIn]  = useState(false);
+  const [streak,     setStreak]     = useState(saved.streak);
+  const [checkedIn,  setCheckedIn]  = useState(saved.checkedIn);
+  const [lastCheckIn,setLastCheckIn]= useState(saved.lastCheckIn);
   const [openPos,    setOpenPos]    = useState(null);
   const [selDate,    setSelDate]    = useState(null);
+  const [monthOffset,setMonthOffset]= useState(0);
 
   // ── API data state
   const [meat,         setMeat]         = useState(null);   // Gemini agent output
   const [meatLoading,  setMeatLoading]  = useState(false);
-  const [scores,       setScores]       = useState(null);   // last + next game
+  const [scores,       setScores]       = useState(null);   // record, last/next game, full schedule
   const [scoresLoading,setScoresLoading]= useState(false);
+  const [scoresError,  setScoresError]  = useState(false);
   const [roster,       setRoster]       = useState(null);   // on-demand roster
   const [rosterLoading,setRosterLoading]= useState(false);
   const [rosterError,  setRosterError]  = useState(null);
+
+  // ── Persist picks + streak
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ selSports, selTeams, streak, lastCheckIn }));
+    } catch {}
+  }, [selSports, selTeams, streak, lastCheckIn]);
 
   // ── Derived team info
   const allTeams = [];
@@ -178,9 +230,8 @@ export default function Bandwagon() {
   const sport  = cur?.sp || selSports[0] || "NFL";
   const tc     = team?.color  || C.bgDeep;
   const ta     = team?.accent || C.gold;
-  const meta   = LEAGUE_META[sport] || LEAGUE_META.NFL;
 
-  // ── Fetch Gemini agent content when team changes
+  // ── Fetch recap content (Gemini) when team changes
   useEffect(() => {
     if (!team) return;
     let cancelled = false;
@@ -188,65 +239,77 @@ export default function Bandwagon() {
       setMeatLoading(true);
       setMeat(null);
       try {
-        const res  = await fetch(`/api/get-meat?teamId=${team.id}&teamName=${encodeURIComponent(team.name)}&sport=${sport}&season=${meta.season}`);
+        const res = await fetch(`/api/get-meat?teamId=${team.id}&sport=${sport}`);
+        if (!res.ok) throw new Error("bad status");
         const data = await res.json();
         if (!cancelled) setMeat(data);
       } catch {
-        if (!cancelled) setMeat({ whatYouMissed: "The Professor is reviewing the tape. Try again shortly.", hotTakes: null, waterCooler: "Agents are huddling. Refresh in a moment." });
+        if (!cancelled) setMeat({ whatYouMissed: "Recap is warming up. Try again in a minute.", hotTakes: null, waterCooler: "Nothing at the cooler yet. Check back shortly." });
       }
       if (!cancelled) setMeatLoading(false);
     }
     loadMeat();
     return () => { cancelled = true; };
-  }, [team?.id, sport]);
+  }, [curKey]);
 
-  // ── Fetch scores when team changes
+  // ── Fetch record + schedule when team changes
   useEffect(() => {
     if (!team) return;
     let cancelled = false;
     async function loadScores() {
       setScoresLoading(true);
+      setScoresError(false);
       setScores(null);
+      setMonthOffset(0);
       try {
-        const res  = await fetch(`/api/scores?teamId=${team.id}&sport=${sport}&season=${meta.season}`);
+        const res = await fetch(`/api/scores?teamId=${team.id}&sport=${sport}`);
+        if (!res.ok) throw new Error("bad status");
         const data = await res.json();
         if (!cancelled) setScores(data);
       } catch {
-        if (!cancelled) setScores(null);
+        if (!cancelled) { setScores(null); setScoresError(true); }
       }
       if (!cancelled) setScoresLoading(false);
     }
     loadScores();
     return () => { cancelled = true; };
-  }, [team?.id, sport]);
+  }, [curKey]);
 
   // ── Fetch roster on-demand when Roster tab opened
   useEffect(() => {
     if (activeTab !== "Roster" || !team) return;
-    if (roster?.teamId === team.id) return; // already loaded for this team
+    if (roster?.key === curKey) return; // already loaded for this team
     let cancelled = false;
     async function loadRoster() {
       setRosterLoading(true);
       setRosterError(null);
       setRoster(null);
       try {
-        const res  = await fetch(`/api/roster?teamId=${team.id}&sport=${sport}`);
+        const res = await fetch(`/api/roster?teamId=${team.id}&sport=${sport}`);
+        if (!res.ok) throw new Error("bad status");
         const data = await res.json();
-        if (!cancelled) setRoster({ ...data, teamId: team.id });
-      } catch (err) {
+        if (!cancelled) setRoster({ ...data, key: curKey });
+      } catch {
         if (!cancelled) { setRosterError("Could not load roster. Try again."); setRoster(null); }
       }
       if (!cancelled) setRosterLoading(false);
     }
     loadRoster();
     return () => { cancelled = true; };
-  }, [activeTab, team?.id, sport]);
+  }, [activeTab, curKey]);
 
-  // ── Calendar helpers
-  const today    = new Date();
-  const monthStr = today.toLocaleString("default", { month: "long" });
-  const dim      = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  const fdow     = new Date(today.getFullYear(), today.getMonth(), 1).getDay();
+  // ── Calendar helpers (month can be paged with the arrows)
+  const today     = new Date();
+  const viewDate  = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
+  const monthStr  = viewDate.toLocaleString("en-US", { month: "long" });
+  const dim       = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 0).getDate();
+  const fdow      = viewDate.getDay();
+  const gamesByDay = useMemo(() => {
+    const map = {};
+    (scores?.games || []).forEach(g => { if (g.date && !g.canceled) map[dayKey(g.date)] = g; });
+    return map;
+  }, [scores]);
+  const todayKey = dayKey(today);
 
   // ── Streak helpers
   const nextBadge = BADGES.find(b => streak < b.days) || null;
@@ -256,6 +319,7 @@ export default function Bandwagon() {
     if (!checkedIn) {
       setCheckedIn(true);
       setStreak(s => s + 1);
+      setLastCheckIn(dayKey(new Date()));
       setBumping(true);
       setTimeout(() => setBumping(false), 600);
     }
@@ -279,17 +343,6 @@ export default function Bandwagon() {
       const cur = p[sp] || [];
       return { ...p, [sp]: cur.includes(tid) ? cur.filter(x => x !== tid) : [...cur, tid] };
     });
-  }
-
-  // ── Loading shimmer component
-  function Shimmer({ lines = 3 }) {
-    return (
-      <div style={{ padding: "14px 0" }}>
-        {Array.from({ length: lines }).map((_, i) => (
-          <div key={i} className="pulse" style={{ height: 14, borderRadius: 6, background: C.bgDeep, marginBottom: 10, width: i === lines - 1 ? "60%" : "100%" }} />
-        ))}
-      </div>
-    );
   }
 
   // ─── Render ─────────────────────────────────────────────────────────────
@@ -483,7 +536,7 @@ export default function Bandwagon() {
                         <div style={{ padding: "11px 15px 8px", background: `linear-gradient(90deg, ${tc}66, transparent)`, display: "flex", alignItems: "center", gap: 8 }}>
                           <span className="pill" style={{ background: C.red + "33", color: C.red }}>WHAT YOU MISSED</span>
                           {scores?.lastGame && (
-                            <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{formatScore(scores.lastGame)}</span>
+                            <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{scoreLine(scores.lastGame)}</span>
                           )}
                         </div>
                         <div style={{ padding: "10px 15px 15px" }}>
@@ -507,16 +560,18 @@ export default function Bandwagon() {
                             <>
                               <div>
                                 <div style={{ fontSize: 20, fontWeight: 900, color: C.cream }}>
-                                  vs {scores.nextGame.home === team.name ? scores.nextGame.away : scores.nextGame.home}
+                                  {scores.nextGame.homeAway === "home" ? "vs" : "@"} {scores.nextGame.opponent}
                                 </div>
                                 <div style={{ fontSize: 12, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginTop: 2 }}>{formatDate(scores.nextGame.date)}</div>
                               </div>
                               <div style={{ width: 46, height: 46, borderRadius: 11, background: C.bgDeep, border: `1px solid ${C.dusty}33`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 800, color: C.dusty }}>
-                                {(scores.nextGame.home === team.name ? scores.nextGame.away : scores.nextGame.home).substring(0, 3).toUpperCase()}
+                                {scores.nextGame.oppAbbr}
                               </div>
                             </>
                           ) : (
-                            <div style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>No upcoming game found.</div>
+                            <div style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>
+                              {scoresError ? "Couldn't load the schedule. Try again later." : "No upcoming game scheduled."}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -555,9 +610,14 @@ export default function Bandwagon() {
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 700, color: C.dusty, fontFamily: "'Barlow',sans-serif", letterSpacing: .5, marginBottom: 4 }}>THIS SEASON</div>
                     {scoresLoading ? <Shimmer lines={1} /> : (
-                      <div style={{ fontSize: 32, fontWeight: 900, color: C.cream, letterSpacing: -1 }}>
-                        {scores?.lastGame ? formatScore(scores.lastGame) : "Season data loading..."}
-                      </div>
+                      <>
+                        <div style={{ fontSize: 32, fontWeight: 900, color: C.cream, letterSpacing: -1 }}>
+                          {scores?.record || "—"}
+                        </div>
+                        {scores?.lastGame && (
+                          <div style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginTop: 2 }}>Last: {scoreLine(scores.lastGame)}</div>
+                        )}
+                      </>
                     )}
                   </div>
                   <div style={{ width: 52, height: 52, borderRadius: 13, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 900, color: ta, boxShadow: `0 0 14px ${tc}66` }}>
@@ -565,7 +625,15 @@ export default function Bandwagon() {
                   </div>
                 </div>
 
-                <div style={{ fontSize: 22, fontWeight: 900, marginBottom: 12, letterSpacing: -0.5, color: C.cream }}>{monthStr} {today.getFullYear()}</div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+                  <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: -0.5, color: C.cream }}>{monthStr} {viewDate.getFullYear()}</div>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    {[["‹", -1], ["›", 1]].map(([sym, step]) => (
+                      <button key={sym} onClick={() => { setMonthOffset(o => o + step); setSelDate(null); }}
+                        style={{ width: 32, height: 32, borderRadius: 9, border: `1px solid ${C.dusty}33`, background: C.bgCard, color: C.cream, fontSize: 18, cursor: "pointer" }}>{sym}</button>
+                    ))}
+                  </div>
+                </div>
 
                 {/* Calendar — game dots pulled from scores API */}
                 <div className="card" style={{ padding: 14, marginBottom: 14 }}>
@@ -578,13 +646,14 @@ export default function Bandwagon() {
                     {Array.from({ length: fdow }).map((_, i) => <div key={"e" + i} />)}
                     {Array.from({ length: dim }).map((_, i) => {
                       const day = i + 1;
-                      const isT = day === today.getDate();
-                      const isNext = scores?.nextGame && formatDate(scores.nextGame.date).includes(`${day}`);
-                      const isLast = scores?.lastGame && formatDate(scores.lastGame.date).includes(`${day}`);
-                      const dotColor = isNext ? C.blue : isLast ? (scores.lastGame.homeScore != null ? (
-                        (scores.lastGame.home === team.name && scores.lastGame.homeScore > scores.lastGame.awayScore) ||
-                        (scores.lastGame.away === team.name && scores.lastGame.awayScore > scores.lastGame.homeScore)
-                          ? "#4ade80" : C.red) : null) : null;
+                      const key  = dayKey(new Date(viewDate.getFullYear(), viewDate.getMonth(), day));
+                      const isT  = key === todayKey;
+                      const game = gamesByDay[key];
+                      const dotColor = !game ? null
+                        : !game.completed ? C.blue
+                        : game.result === "W" ? "#4ade80"
+                        : game.result === "L" ? C.red
+                        : C.gold;
                       return (
                         <div key={day} className="cal-cell"
                           style={{ background: isT ? tc + "55" : selDate === day ? C.bgDeep : "transparent", border: isT ? `1px solid ${C.gold}` : "1px solid transparent" }}
@@ -606,15 +675,26 @@ export default function Bandwagon() {
                 </div>
 
                 {/* Tapped date detail */}
-                {selDate && scores?.nextGame && (
-                  <div className="card ai" style={{ padding: 15, border: `1px solid ${C.gold}44` }}>
-                    <div style={{ fontSize: 12, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginBottom: 6 }}>{monthStr} {selDate}</div>
-                    <div style={{ fontSize: 18, fontWeight: 900, color: C.cream, marginBottom: 4 }}>
-                      vs {scores.nextGame.home === team.name ? scores.nextGame.away : scores.nextGame.home}
+                {selDate && (() => {
+                  const g = gamesByDay[dayKey(new Date(viewDate.getFullYear(), viewDate.getMonth(), selDate))];
+                  return (
+                    <div className="card ai" style={{ padding: 15, border: `1px solid ${C.gold}44` }}>
+                      <div style={{ fontSize: 12, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginBottom: 6 }}>{monthStr} {selDate}</div>
+                      {g ? (
+                        <>
+                          <div style={{ fontSize: 18, fontWeight: 900, color: C.cream, marginBottom: 4 }}>
+                            {g.homeAway === "home" ? "vs" : "@"} {g.opponent}
+                          </div>
+                          <div style={{ fontSize: 12, color: C.tan, fontFamily: "'Barlow',sans-serif" }}>
+                            {g.completed ? scoreLine(g) : formatDate(g.date)}
+                          </div>
+                        </>
+                      ) : (
+                        <div style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>No game this day.</div>
+                      )}
                     </div>
-                    <div style={{ fontSize: 12, color: C.tan, fontFamily: "'Barlow',sans-serif" }}>{formatDate(scores.nextGame.date)}</div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             )}
 
@@ -626,7 +706,7 @@ export default function Bandwagon() {
 
                 {rosterLoading && (
                   <div style={{ padding: "40px 20px", textAlign: "center" }}>
-                    <div className="pulse" style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>Loading roster from API-Sports...</div>
+                    <div className="pulse" style={{ fontSize: 13, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>Loading roster...</div>
                   </div>
                 )}
 
@@ -647,7 +727,7 @@ export default function Bandwagon() {
                       <div key={p.id || pi} className="ai card" style={{ padding: "11px 14px", marginBottom: 6, border: `1px solid ${C.dusty}22`, animationDelay: `${pi * 0.04}s` }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                           <div style={{ width: 32, height: 32, borderRadius: 9, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: ta, flexShrink: 0 }}>
-                            {p.number !== "—" ? `#${p.number}` : group.pos.substring(0, 2)}
+                            {p.number ? `#${p.number}` : group.pos.substring(0, 2).toUpperCase()}
                           </div>
                           <div>
                             <div style={{ fontSize: 15, fontWeight: 800, color: C.cream }}>{p.name || "Unknown"}</div>
@@ -698,7 +778,7 @@ export default function Bandwagon() {
                 {/* Divider */}
                 <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 14px" }}>
                   <div style={{ flex: 1, height: 1, background: C.dusty + "22" }} />
-                  <span style={{ fontSize: 10, color: C.dusty, fontFamily: "'Barlow',sans-serif", fontWeight: 700, letterSpacing: 1 }}>LEAGUE BUZZ</span>
+                  <span style={{ fontSize: 10, color: C.dusty, fontFamily: "'Barlow',sans-serif", fontWeight: 700, letterSpacing: 1 }}>TALKING POINTS</span>
                   <div style={{ flex: 1, height: 1, background: C.dusty + "22" }} />
                 </div>
 
@@ -710,7 +790,7 @@ export default function Bandwagon() {
                       <span style={{ fontSize: 11, fontWeight: 700, color: C.gold, letterSpacing: 1, fontFamily: "'Barlow',sans-serif" }}>THE PROFESSOR'S BRIEF</span>
                     </div>
                     {meat.waterCooler.split("\n").filter(l => l.trim()).map((line, i) => (
-                      <p key={i} style={{ fontSize: 13, lineHeight: 1.6, color: C.cream, fontFamily: "'Barlow',sans-serif", marginBottom: 8 }}>{line}</p>
+                      <p key={i} style={{ fontSize: 13, lineHeight: 1.6, color: C.cream, fontFamily: "'Barlow',sans-serif", marginBottom: 8 }}>{line.replace(/^\s*[-*•]\s*/, "• ")}</p>
                     ))}
                   </div>
                 ) : (

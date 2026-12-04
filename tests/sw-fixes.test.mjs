@@ -246,44 +246,75 @@ function pageFakes({ hadController }) {
   const calls = { reload: 0, update: 0 };
   const registration = { update: async () => calls.update++ };
   const fire = t => on[t]?.();
+  const clock = { t: 1_000_000 };
   const setVisible = v => {
     doc.visibilityState = v ? "visible" : "hidden";
     docOn.visibilitychange?.();
   };
-  return { sw, doc, registration, calls, fire, setVisible, reload: () => calls.reload++ };
+  // Off screen for `ms`, then back
+  const away = ms => {
+    setVisible(false);
+    clock.t += ms;
+    setVisible(true);
+  };
+  const opts = () => ({
+    serviceWorker: sw,
+    document: doc,
+    registration,
+    reload: () => calls.reload++,
+    now: () => clock.t,
+  });
+  return { sw, doc, registration, calls, fire, setVisible, away, opts, reload: () => calls.reload++ };
 }
 const updates = () => import("../src/sw-update.js"); // the page-side helper (fix 4)
 
 test("fix 4: a new version taking over reloads the app the next time it's opened, never mid-read", async () => {
-  const { watchForUpdates } = await updates();
+  const { watchForUpdates, AWAY_MS } = await updates();
   const f = pageFakes({ hadController: true });
-  watchForUpdates({ serviceWorker: f.sw, document: f.doc, registration: f.registration, reload: f.reload });
+  watchForUpdates(f.opts());
   f.fire("controllerchange");
   assert.equal(f.calls.reload, 0, "not while the user is looking");
-  f.setVisible(false);
-  f.setVisible(true);
-  assert.equal(f.calls.reload, 1, "reloaded when they come back");
-  f.setVisible(false);
-  f.setVisible(true);
+  f.away(AWAY_MS);
+  assert.equal(f.calls.reload, 1, "reloaded when they come back after a while");
+  f.away(AWAY_MS);
   assert.equal(f.calls.reload, 1, "only once");
+});
+
+test("fix 4: a quick switch to another app and back never reloads (nothing in progress is lost)", async () => {
+  const { watchForUpdates, AWAY_MS } = await updates();
+  const f = pageFakes({ hadController: true });
+  watchForUpdates(f.opts());
+  f.fire("controllerchange");
+  f.away(3000); // checked a text
+  f.away(AWAY_MS - 1); // just under the limit
+  assert.equal(f.calls.reload, 0, "short trips away never reload");
+  f.away(AWAY_MS);
+  assert.equal(f.calls.reload, 1, "a real break picks up the new version");
+});
+
+test("fix 4: coming back on screen without having been hidden first never reloads", async () => {
+  const { watchForUpdates } = await updates();
+  const f = pageFakes({ hadController: true });
+  watchForUpdates(f.opts());
+  f.fire("controllerchange");
+  f.setVisible(true);
+  assert.equal(f.calls.reload, 0);
 });
 
 test("fix 4: the very first install (nothing in control before) never reloads", async () => {
   const { watchForUpdates } = await updates();
   const f = pageFakes({ hadController: false });
-  watchForUpdates({ serviceWorker: f.sw, document: f.doc, registration: f.registration, reload: f.reload });
+  watchForUpdates(f.opts());
   f.fire("controllerchange");
-  f.setVisible(false);
-  f.setVisible(true);
+  f.away(60 * 60 * 1000);
   assert.equal(f.calls.reload, 0);
 });
 
 test("fix 4: coming back to an app left open asks for a new version", async () => {
   const { watchForUpdates } = await updates();
   const f = pageFakes({ hadController: true });
-  watchForUpdates({ serviceWorker: f.sw, document: f.doc, registration: f.registration, reload: f.reload });
-  f.setVisible(false);
-  f.setVisible(true);
+  watchForUpdates(f.opts());
+  f.away(1000);
   assert.equal(f.calls.update, 1);
 });
 
@@ -324,15 +355,15 @@ test("fix 5: an icon or other file answered with the home page is not saved eith
 });
 
 test("fix 4: a second update in the same visit also waits for the next return", async () => {
-  const { watchForUpdates } = await updates();
+  const { watchForUpdates, AWAY_MS } = await updates();
   const f = pageFakes({ hadController: false });
-  watchForUpdates({ serviceWorker: f.sw, document: f.doc, registration: f.registration, reload: f.reload });
+  watchForUpdates(f.opts());
   f.fire("controllerchange"); // first install: no reload
   f.fire("controllerchange"); // a deploy while the app is open
   assert.equal(f.calls.reload, 0, "not while the user is looking");
   f.setVisible(false);
   assert.equal(f.calls.reload, 0, "not while hidden either");
-  f.setVisible(true);
+  f.away(AWAY_MS);
   assert.equal(f.calls.reload, 1);
 });
 

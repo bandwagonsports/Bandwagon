@@ -4,15 +4,20 @@
  * - Each time the app comes back on screen, ask the browser to check for a new service worker
  *   (an installed phone app can stay open for days without that).
  * - When a new version takes over, the page still runs the old code. It is NOT reloaded then, so
- *   nobody loses what they're reading. It reloads the next time the app comes back on screen.
+ *   nobody loses what they're reading. It reloads when the app comes back on screen after being
+ *   away for a while (AWAY_MS). A quick switch to another app and back (checking a text, a share
+ *   sheet) never reloads, so nothing in progress is lost; the old code keeps working until then.
  * - The very first install (nothing was in control before) never reloads: the page is already new.
  *
- * Everything is passed in, so tests can use fakes.
+ * Everything is passed in, so tests can use fakes (`now` is the clock).
  */
-export function watchForUpdates({ serviceWorker, document, registration, reload }) {
+export const AWAY_MS = 5 * 60 * 1000; // 5 minutes off screen counts as "came back later"
+
+export function watchForUpdates({ serviceWorker, document, registration, reload, now = () => Date.now() }) {
   let controlled = Boolean(serviceWorker.controller);
   let newVersionWaiting = false;
   let reloaded = false;
+  let hiddenAt = null; // when the app last went off screen
 
   serviceWorker.addEventListener("controllerchange", () => {
     if (controlled) newVersionWaiting = true;
@@ -20,8 +25,13 @@ export function watchForUpdates({ serviceWorker, document, registration, reload 
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    if (newVersionWaiting && !reloaded) {
+    if (document.visibilityState !== "visible") {
+      hiddenAt = now();
+      return;
+    }
+    const awayLong = hiddenAt !== null && now() - hiddenAt >= AWAY_MS;
+    hiddenAt = null;
+    if (newVersionWaiting && awayLong && !reloaded) {
       reloaded = true;
       reload();
       return;

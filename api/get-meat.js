@@ -425,6 +425,9 @@ export default async function handler(req, res) {
 
     if (!facts.hasGames) {
       res.setHeader("Cache-Control", "s-maxage=600");
+      // Often ESPN having a bad moment: marked so the offline helper (public/sw.js) doesn't let this
+      // placeholder replace a saved real recap
+      res.setHeader("X-Bandwagon-Partial", "1");
       return res.status(200).json({
         whatYouMissed: "No recent games to recap yet.",
         hotTakes: null,

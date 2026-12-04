@@ -4,6 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+// Recaps: in-memory rate limits/budget only, and a fake key (Gemini is never reached in these tests)
+for (const k of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN"])
+  delete process.env[k];
+process.env.GEMINI_API_KEY = "test-not-real";
+
 let espn = () => new Response("down", { status: 500 });
 globalThis.fetch = async url => espn(String(url));
 
@@ -15,6 +20,7 @@ const EAGLES = { id: "21", name: "Eagles", displayName: "Philadelphia Eagles", a
 
 const teams = (await import("../api/teams.js")).default;
 const roster = (await import("../api/roster.js")).default;
+const meat = (await import("../api/get-meat.js")).default;
 
 function mockRes() {
   return {
@@ -80,4 +86,19 @@ test("roster: an empty roster is marked partial; a real one isn't", async () => 
   const real = await call(roster, "/api/roster?teamId=21&sport=NFL");
   assert.equal(real.body.roster.length, 1);
   assert.equal(real.headers["x-bandwagon-partial"], undefined);
+});
+
+test("recap: the 'No recent games' placeholder is marked partial (can't replace a saved real recap)", async () => {
+  espn = url => {
+    if (url.endsWith("/teams?limit=1000")) return teamList(EAGLES);
+    if (url.includes("/teams/21/schedule"))
+      return new Response(JSON.stringify({ team: { displayName: "Philadelphia Eagles" }, events: [] }), {
+        status: 200,
+      });
+    return new Response("{}", { status: 404 });
+  };
+  const res = await call(meat, "/api/get-meat?teamId=21&sport=NFL");
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.whatYouMissed, "No recent games to recap yet.");
+  assert.equal(res.headers["x-bandwagon-partial"], "1");
 });

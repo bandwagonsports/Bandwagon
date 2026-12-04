@@ -25,8 +25,8 @@ function load(net) {
         for (const [k, v] of m)
           if (o.ignoreSearch ? keyOf(k, true) === keyOf(req, true) : k === keyOf(req)) return v.clone();
       },
-      keys: async () => [...m.keys()],
-      delete: async k => m.delete(k),
+      keys: async () => [...m.keys()].map(url => new Request(url)), // the real Cache API gives Requests
+      delete: async k => m.delete(keyOf(k)),
       addAll: async () => {},
     };
   };
@@ -60,9 +60,11 @@ function load(net) {
       respondWith: p => {
         answer = p;
       },
+      waitUntil: p => waits.push(p), // the worker's background saves
     });
     return answer;
   }
+  const waits = [];
   /** Fire a lifecycle event ("install", "activate") and wait for its work to finish. */
   async function lifecycle(type) {
     let work;
@@ -141,8 +143,8 @@ test("pages: offline falls back to the saved home page, or a friendly offline pa
   assert.equal(await (await sw.request("/schedule", { mode: "navigate" })).text(), "<html>home</html>");
 });
 
-test("VERSION is v2 (the Vite build), and the cache names use it", () => {
-  assert.match(code, /const VERSION = "v2";/);
+test("the version isn't typed by hand: public/sw.js says dev, the build fills it in", () => {
+  assert.match(code, /^const BUILD = \{ version: "dev", assets: \[\] \}; \/\/ __BW_BUILD__$/m);
 });
 
 test("Vite's /assets/ files: saved copy first, so they load offline and aren't fetched twice", async () => {
@@ -157,7 +159,7 @@ test("Vite's /assets/ files: saved copy first, so they load offline and aren't f
   online = false;
   assert.equal(await (await sw.request("/assets/index-abc123.js")).text(), "js code");
   assert.equal(calls, 1); // second time came from the saved copy, not the network
-  assert.ok(sw.stores.has("bw-static-v2"));
+  assert.ok(sw.stores.has("bw-static-dev"));
 });
 
 test("old CRA /static/ paths are no longer treated as permanent files", async () => {
@@ -170,15 +172,24 @@ test("old CRA /static/ paths are no longer treated as permanent files", async ()
   await settle();
   await sw.request("/static/js/main.123.js");
   assert.equal(calls, 2); // network first every time, not cache first
-  assert.equal(sw.stores.has("bw-static-v2"), false);
+  assert.equal(sw.stores.has("bw-static-dev"), false);
 });
 
-test("activating v2 deletes every v1 cache, keeps v2 and other sites' caches", async () => {
+test("activating deletes older builds' caches and v1's saved answers; keeps saved v2 answers and other sites'", async () => {
   const sw = load(async () => new Response("", { status: 200 }));
-  for (const name of ["bw-pages-v1", "bw-api-v1", "bw-static-v1", "bw-pages-v2", "someone-else"])
+  for (const name of [
+    "bw-pages-v1",
+    "bw-api-v1",
+    "bw-static-v1",
+    "bw-pages-v2",
+    "bw-static-v2",
+    "bw-api-v2",
+    "bw-pages-dev",
+    "someone-else",
+  ])
     sw.stores.set(name, new Map());
   await sw.lifecycle("activate");
-  assert.deepEqual([...sw.stores.keys()].sort(), ["bw-pages-v2", "someone-else"]);
+  assert.deepEqual([...sw.stores.keys()].sort(), ["bw-api-v2", "bw-pages-dev", "someone-else"]);
 });
 
 test("leaves other sites and non-GET requests alone", async () => {

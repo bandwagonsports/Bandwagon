@@ -10,26 +10,34 @@
  *  - Icons and other files: network first, saved copy offline.
  * Only this site's own GET requests are handled. Nothing is sent anywhere else.
  *
- * VERSION: bump it whenever the build layout changes. Activating a new version deletes every older
- * "bw-" cache, so nobody is left with files from the previous build.
- *   v1: Create React App (/static/)   v2: Vite (/assets/)
+ * BUILD: never edit by hand. `npm run build` (scripts/sw-build.mjs) fills in build/sw.js with a version
+ * made from this build's files, and the build's own JS/CSS; the build fails if the line below is missing.
+ * Each deploy therefore changes sw.js, so browsers install the new worker. Activating it deletes the
+ * previous build's page and /assets/ caches, so nobody is left with files from an older build.
+ * Saved API answers (scores, recaps) are kept across deploys: their cache name only changes if the
+ * answers' shape changes (then rename API below, and every user's saved answers are dropped once).
  */
-const VERSION = "v2";
+const BUILD = { version: "dev", assets: [] }; // __BW_BUILD__
+const VERSION = BUILD.version;
 const PAGES = `bw-pages-${VERSION}`;
-const API = `bw-api-${VERSION}`;
+const API = "bw-api-v2";
 const STATIC = `bw-static-${VERSION}`;
 const KEEP = [PAGES, API, STATIC];
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png"];
-const MAX_STATIC = 60; // old releases' files get dropped after this many
+// This build's own JS/CSS: saved at install (so the saved home page always opens offline) and never
+// dropped by the size limit below.
+const OWN = new Set(BUILD.assets);
+const MAX_STATIC = 60; // fonts and other /assets/ files beyond this many get dropped, oldest first
 const MAX_API = 120;
 
+// If saving the home page or this build's files fails (bad signal mid-update), the install fails on
+// purpose: the browser keeps the old worker and its offline copy, and tries the update again later.
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches
-      .open(PAGES)
-      .then(c => c.addAll(SHELL))
-      .catch(() => {})
-      .then(() => self.skipWaiting()),
+    Promise.all([
+      caches.open(PAGES).then(c => c.addAll(SHELL)),
+      caches.open(STATIC).then(c => c.addAll(BUILD.assets)),
+    ]).then(() => self.skipWaiting()),
   );
 });
 
@@ -49,16 +57,23 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return; // never touch other sites
   if (url.pathname === "/sw.js") return;
 
-  if (req.mode === "navigate") event.respondWith(page(req));
-  else if (url.pathname.startsWith("/api/")) event.respondWith(api(req));
-  else if (url.pathname.startsWith("/assets/")) event.respondWith(staticFile(req));
-  else event.respondWith(networkFirst(req, PAGES));
+  // Saves happen after the answer goes back. They're collected in `saves` and handed to waitUntil,
+  // so the browser can't stop the worker half-way through saving (phones do this often).
+  const saves = [];
+  let answer;
+  if (req.mode === "navigate") answer = page(req, saves);
+  else if (url.pathname.startsWith("/api/")) answer = api(req, saves);
+  else if (url.pathname.startsWith("/assets/")) answer = staticFile(req, saves);
+  else answer = networkFirst(req, PAGES, saves);
+  event.respondWith(answer);
+  // Called right away (not later), which every browser accepts. Waits for the answer, then the saves.
+  event.waitUntil(answer.then(() => Promise.all(saves)).catch(() => {}));
 });
 
-async function page(req) {
+async function page(req, saves) {
   try {
     const res = await fetch(req);
-    if (res.ok) put(PAGES, req, res.clone());
+    if (saveable(req, res)) saves.push(put(PAGES, req, res.clone()));
     return res;
   } catch {
     const cache = await caches.open(PAGES);
@@ -66,11 +81,17 @@ async function page(req) {
   }
 }
 
-async function api(req) {
+async function api(req, saves) {
   try {
     const res = await fetch(req);
-    // Save good answers only (an error must not replace the last good copy). Skip "no-store" answers.
-    if (res.ok && !/no-store/i.test(res.headers.get("Cache-Control") || "")) put(API, req, res.clone(), MAX_API);
+    // Save good answers only (an error must not replace the last good copy). Skip "no-store" answers,
+    // and partial ones (e.g. a team list with a league missing) so they don't replace a full saved copy.
+    if (
+      saveable(req, res) &&
+      !/no-store/i.test(res.headers.get("Cache-Control") || "") &&
+      res.headers.get("X-Bandwagon-Partial") !== "1"
+    )
+      saves.push(put(API, req, res.clone(), MAX_API));
     return res;
   } catch (err) {
     const saved = await (await caches.open(API)).match(req, { ignoreSearch: false });
@@ -81,19 +102,19 @@ async function api(req) {
   }
 }
 
-async function staticFile(req) {
+async function staticFile(req, saves) {
   const cache = await caches.open(STATIC);
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) put(STATIC, req, res.clone(), MAX_STATIC);
+  if (saveable(req, res)) saves.push(put(STATIC, req, res.clone(), MAX_STATIC));
   return res;
 }
 
-async function networkFirst(req, name) {
+async function networkFirst(req, name, saves) {
   try {
     const res = await fetch(req);
-    if (res.ok) put(name, req, res.clone());
+    if (saveable(req, res)) saves.push(put(name, req, res.clone()));
     return res;
   } catch (err) {
     const hit = await (await caches.open(name)).match(req);
@@ -102,14 +123,33 @@ async function networkFirst(req, name) {
   }
 }
 
-/** Save a response; with `max`, drop the oldest entries beyond it. */
+/**
+ * Only complete, direct, successful answers are saved:
+ *  - status exactly 200 (no errors, no 206 partial content, no opaque answers, which have status 0)
+ *  - not redirected (browsers refuse a redirected answer when it's used for opening a page)
+ *  - for anything that isn't a page: not HTML, unless an .html file was asked for. A missing file
+ *    answered with the home page must never be saved as code, a font, a picture or API data.
+ */
+function saveable(req, res) {
+  if (!res || res.status !== 200 || res.redirected) return false;
+  if (req.mode === "navigate") return true;
+  const html = /text\/html/i.test(res.headers.get("Content-Type") || "");
+  return !html || new URL(req.url).pathname.endsWith(".html");
+}
+
+/**
+ * Save a response; with `max`, drop the oldest entries beyond it (re-saving an entry makes it the newest).
+ * This build's own JS/CSS are never dropped.
+ */
 async function put(name, req, res, max) {
   try {
     const cache = await caches.open(name);
     await cache.put(req, res);
     if (max) {
       const keys = await cache.keys();
-      await Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map(k => cache.delete(k)));
+      const droppable = keys.filter(k => !OWN.has(new URL(k.url).pathname));
+      const over = Math.max(0, keys.length - max);
+      await Promise.all(droppable.slice(0, over).map(k => cache.delete(k)));
     }
   } catch {
     /* storage full or private mode: just don't save */

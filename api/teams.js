@@ -25,7 +25,9 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
     return res.status(502).json({ error: "Team list unavailable.", teams: [], failed });
   }
-  // A partial list (some leagues failed) is only cached briefly so the gaps fill in soon
+  // A partial list (some leagues failed) is only cached briefly so the gaps fill in soon, and marked
+  // so the offline helper (public/sw.js) doesn't let it replace a full saved list
   res.setHeader("Cache-Control", failed.length ? "s-maxage=300" : "s-maxage=86400, stale-while-revalidate=86400");
+  if (failed.length) res.setHeader("X-Bandwagon-Partial", "1");
   return res.status(200).json({ teams, failed });
 }

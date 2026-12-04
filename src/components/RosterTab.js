@@ -1,6 +1,7 @@
 // Roster grouped by position (in depth-chart order), loaded when the tab is opened.
 import { useEffect, useState } from "react";
 import { C, BODY_FONT, readableOn } from "../theme";
+import { sportLabel, isSoccer } from "../data";
 
 const cache = new Map(); // "NFL:21" -> roster response, kept while the page is open
 
@@ -31,7 +32,7 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
   return (
     <div>
       <h1 style={{ fontSize: 26, fontWeight: 900, marginBottom: 4, letterSpacing: -0.5, color: C.cream }}>{team.name} Roster</h1>
-      <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 18 }}>{sport} depth chart — tap a position to expand.</p>
+      <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 18 }}>{isSoccer(sport) ? "Squad by position" : `${sportLabel(sport)} depth chart`} — tap a position to expand.</p>
 
       {loading && (
         <div style={{ padding: "40px 20px", textAlign: "center" }}>

@@ -1,7 +1,7 @@
 // Bandwagon: app state, data loading, and which screen to show. The pieces live in src/components.
 import { useState, useEffect, useRef, useCallback } from "react";
 import { C, CSS, HEAD_FONT } from "./theme";
-import { TEAMS, BADGES, TABS } from "./data";
+import { BADGES, TABS, GROUPS, groupOf } from "./data";
 import { dayKey } from "./utils";
 import { loadSaved, saveState, clearSaved, EMPTY } from "./storage";
 import { Footer, Toast } from "./components/common";
@@ -39,8 +39,8 @@ export default function Bandwagon() {
 
   // ── Picks + onboarding
   const [screen,    setScreen]    = useState(saved.screen);
-  const [selSports, setSelSports] = useState(saved.selSports);
-  const [selTeams,  setSelTeams]  = useState(saved.selTeams);
+  const [groups,    setGroups]    = useState(saved.groups);  // chosen sports ("NFL", "SOCCER", ...)
+  const [picks,     setPicks]     = useState(saved.picks);   // chosen teams, with names + colors
   const [sportStep, setSportStep] = useState(0);
 
   // ── App state
@@ -63,8 +63,8 @@ export default function Bandwagon() {
 
   // ── Persist picks + streak
   useEffect(() => {
-    saveState({ selSports, selTeams, streak, lastCheckIn });
-  }, [selSports, selTeams, streak, lastCheckIn]);
+    saveState({ groups, picks, streak, lastCheckIn });
+  }, [groups, picks, streak, lastCheckIn]);
 
   // ── Hide the toast after a few seconds
   useEffect(() => {
@@ -74,13 +74,11 @@ export default function Bandwagon() {
   }, [toast]);
 
   // ── Which teams, and which one is showing
-  const allTeams = [];
-  selSports.forEach(sp => {
-    (selTeams[sp] || []).forEach(tid => {
-      const t = (TEAMS[sp] || []).find(x => x.id === tid);
-      if (t) allTeams.push({ sp, tid, t, key: `${sp}:${tid}` });
-    });
-  });
+  // Grouped by sport in the order of the sports screen (a stable sort keeps pick order within a sport)
+  const groupRank = p => GROUPS.findIndex(g => g.id === groupOf(p.sport));
+  const allTeams = [...picks]
+    .sort((a, b) => groupRank(a) - groupRank(b))
+    .map(p => ({ sp: p.sport, tid: p.id, t: p, key: `${p.sport}:${p.id}` }));
   const multi  = allTeams.length > 1;
   const valid  = activeKey === "all" ? multi : allTeams.some(x => x.key === activeKey);
   const curKey = valid ? activeKey : multi ? "all" : allTeams[0]?.key || null;
@@ -174,15 +172,19 @@ export default function Bandwagon() {
 
   // ── Onboarding / settings actions
   function toggleSport(id) {
-    setSelSports(p => p.includes(id) ? p.filter(s => s !== id) : [...p, id]);
+    setGroups(p => p.includes(id) ? p.filter(s => s !== id) : [...p, id]);
   }
-  function toggleTeam(sp, tid) {
-    setSelTeams(p => {
-      const list = p[sp] || [];
-      return { ...p, [sp]: list.includes(tid) ? list.filter(x => x !== tid) : [...list, tid] };
+  function toggleTeam(team) {
+    setPicks(p => {
+      const has = p.some(x => x.sport === team.sport && x.id === team.id);
+      if (has) return p.filter(x => !(x.sport === team.sport && x.id === team.id));
+      const { sport, id, name, full, city, abbr, color, accent } = team; // keep only what the app needs
+      return [...p, { sport, id, name, full, city, abbr, color, accent }];
     });
   }
   function finishOnboarding() {
+    // Teams from sports that were unticked on the first screen are dropped
+    setPicks(p => p.filter(x => groups.includes(groupOf(x.sport))));
     setActiveKey(null);
     setActiveTab("Home");
     setScreen("app");
@@ -195,8 +197,8 @@ export default function Bandwagon() {
   function clearData() {
     clearSaved();
     setSettingsOpen(false);
-    setSelSports(EMPTY.selSports);
-    setSelTeams(EMPTY.selTeams);
+    setGroups(EMPTY.groups);
+    setPicks(EMPTY.picks);
     setStreak(0);
     setCheckedIn(false);
     setLastCheckIn(null);
@@ -227,7 +229,7 @@ export default function Bandwagon() {
     }
     if (activeTab === "Home") return (
       <>
-        <h1 className="sr-only">{team.city} {team.name}</h1>
+        <h1 className="sr-only">{team.full || team.name}</h1>
         {bar}
         <TeamHome sport={sport} tc={tc} scores={scores} scoresLoading={scoresLoading} scoresError={scoresError}
           meat={meat} meatLoading={meatLoading} onSeeTakes={() => changeTab("Water Cooler")} now={now} />
@@ -251,11 +253,11 @@ export default function Bandwagon() {
       <style>{CSS}</style>
 
       {screen === "sports" && (
-        <SportsScreen selSports={selSports} onToggle={toggleSport} onContinue={() => { setSportStep(0); setScreen("teams"); }} />
+        <SportsScreen groups={groups} onToggle={toggleSport} onContinue={() => { setSportStep(0); setScreen("teams"); }} />
       )}
 
       {screen === "teams" && (
-        <TeamsScreen selSports={selSports} selTeams={selTeams} step={sportStep} setStep={setSportStep}
+        <TeamsScreen groups={groups} picks={picks} step={sportStep} setStep={setSportStep}
           onToggle={toggleTeam} onBack={() => setScreen("sports")} onDone={finishOnboarding} />
       )}
 

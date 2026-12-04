@@ -42,11 +42,17 @@ export function timeAgo(ts, now = Date.now()) {
   return `${Math.floor(min / 60)} hr ago`;
 }
 
-// "W 27–20 vs DAL"
-export function scoreLine(g) {
+const SOCCER = /^(FIFA|ENG\d|ESP1|GER1|ITA1|FRA1|USA1|MEX1)$/;
+
+/** W / L, and a tie shows as "D" (draw) in soccer, "T" elsewhere. */
+export const resultLetter = (r, sport) => (r === "T" && SOCCER.test(sport || "") ? "D" : r || "");
+
+// "W 27–20 vs DAL" (pass the league code so soccer draws read "D")
+export function scoreLine(g, sport) {
   if (!g) return "";
   if (g.teamScore == null) return "Upcoming";
-  return `${g.result ? g.result + " " : ""}${g.teamScore}–${g.oppScore} ${g.homeAway === "home" ? "vs" : "@"} ${g.oppAbbr}`;
+  const r = resultLetter(g.result, sport);
+  return `${r ? r + " " : ""}${g.teamScore}–${g.oppScore} ${g.homeAway === "home" ? "vs" : "@"} ${g.oppAbbr}`;
 }
 
 /** "vs Dallas Cowboys" / "@ Dallas Cowboys" */

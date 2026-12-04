@@ -4,6 +4,7 @@ import { Home, CalendarDays, Users, MessageCircle, Settings, RefreshCw, LayoutGr
 import { C, GRAIN, BODY_FONT, readableOn } from "../theme";
 import { sportLabel } from "../data";
 import { timeAgo } from "../utils";
+import { teamAbbr } from "./common";
 
 export const Header = forwardRef(function Header(
   { tint, streak, checkedIn, bumping, streakOpen, onStreak, onSettings, settingsBtnRef, teams, curKey, onPick }, streakBtnRef
@@ -50,7 +51,7 @@ function TeamSwitcher({ teams, curKey, onPick }) {
         return (
           <button key={x.key} className="av-btn" onClick={() => onPick(x.key)} aria-pressed={on}>
             <span className="av" aria-hidden="true" style={{ background: x.t.color, color: readableOn(x.t.color, x.t.accent), boxShadow: on ? ring(C.gold) : "none", opacity: on || curKey === "all" ? 1 : 0.75 }}>
-              {x.t.name.substring(0, 3).toUpperCase()}
+              {teamAbbr(x.t)}
             </span>
             <span className="av-label" style={{ color: on ? C.gold : C.dusty }}>{x.t.name}<span className="sr-only"> ({sportLabel(x.sp)})</span></span>
           </button>

@@ -2,7 +2,7 @@
 // Uses sample data shaped like ESPN's schedule responses (no network).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseEvent, recordFromGames, validTeam } from "../api/_espn.js";
+import { parseEvent, recordFromGames, validTeam, mergeSchedules, toTeam } from "../api/_espn.js";
 
 const TEAM = "21"; // Philadelphia Eagles
 
@@ -99,10 +99,53 @@ test("recordFromGames: soccer is wins-draws-losses, others wins-losses", () => {
   assert.equal(recordFromGames([{ completed: false }]), null);
 });
 
-test("validTeam only accepts known sport + team ID pairs", () => {
-  assert.equal(validTeam("NFL", "21"), true);
-  assert.equal(validTeam("NFL", 21), true);
-  assert.equal(validTeam("NFL", "9999"), false);
-  assert.equal(validTeam("CRICKET", "21"), false);
-  assert.equal(validTeam(undefined, undefined), false);
+test("soccer league games aren't treated as rounds; cup rounds are", () => {
+  const season = "2026-27 English Premier League";
+  assert.equal(parseEvent(event({ seasonType: { name: season } }), TEAM, { seasonName: season }).stage, null);
+  assert.equal(parseEvent(event({ seasonType: { name: "League Phase" } }), TEAM, { seasonName: "2026-27 UEFA Champions League" }).stage, "League Phase");
+});
+
+test("mergeSchedules: combines league + Champions League, drops repeats, sorts by date, labels cup games", () => {
+  const league = { season: { displayName: "EPL" }, events: [
+    event({ id: "a", date: "2026-11-29T15:00Z", seasonType: { name: "EPL" } }),
+    event({ id: "b", date: "2026-12-06T15:00Z", seasonType: { name: "EPL" } }),
+  ] };
+  const fixtures = { season: { displayName: "EPL" }, events: [event({ id: "b", date: "2026-12-06T15:00Z", seasonType: { name: "EPL" } })] };
+  const ucl = { season: { displayName: "UCL" }, events: [event({ id: "c", date: "2026-12-02T20:00Z", seasonType: { name: "League Phase" } })] };
+  const games = mergeSchedules(TEAM, [{ data: league }, { data: fixtures }, { data: ucl, competition: "Champions League" }, { data: null }]);
+  assert.deepEqual(games.map(g => g.id), ["a", "c", "b"]);
+  assert.equal(games[0].stage, null);
+  assert.equal(games[1].competition, "Champions League");
+  assert.equal(games[1].stage, "Champions League, League Phase");
+});
+
+test("toTeam: nickname for US teams, short name for soccer, colors get a #", () => {
+  const eagles = toTeam("NFL", { id: 21, name: "Eagles", shortDisplayName: "Eagles", displayName: "Philadelphia Eagles", location: "Philadelphia", abbreviation: "PHI", color: "06424D", alternateColor: "000000" });
+  assert.deepEqual(eagles, { sport: "NFL", id: "21", name: "Eagles", full: "Philadelphia Eagles", city: "Philadelphia", abbr: "PHI", color: "#06424d", accent: "#000000" });
+  const mu = toTeam("ENG1", { id: "360", name: "Manchester United", shortDisplayName: "Man United", displayName: "Manchester United", abbreviation: "MAN", color: "bad" });
+  assert.equal(mu.name, "Man United");
+  assert.equal(mu.city, "Premier League");
+  assert.equal(mu.color, "#3a4450"); // invalid color → neutral fallback
+  assert.equal(toTeam("FIFA", { id: "660", shortDisplayName: "USA", displayName: "United States" }).city, "National team");
+});
+
+test("validTeam checks ESPN's team list (fake fetch, no network)", async () => {
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async url => {
+    calls++;
+    assert.match(String(url), /football\/nfl\/teams\?limit=1000$/);
+    return { ok: true, json: async () => ({ sports: [{ leagues: [{ teams: [{ team: { id: "21", name: "Eagles", displayName: "Philadelphia Eagles" } }] }] }] }) };
+  };
+  try {
+    assert.equal(await validTeam("NFL", "21"), true);
+    assert.equal(await validTeam("NFL", 21), true);
+    assert.equal(await validTeam("NFL", "9999"), false);
+    assert.equal(calls, 1); // the list is fetched once and remembered
+    assert.equal(await validTeam("CRICKET", "21"), false);
+    assert.equal(await validTeam("NFL", "21; drop"), false);
+    assert.equal(await validTeam(undefined, undefined), false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

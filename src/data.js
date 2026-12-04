@@ -1,19 +1,33 @@
-// ─── Teams, leagues, badges ───────────────────────────────────────────────
-// id = ESPN team ID (must match api/_teams.js; verify at /api/check after deploying)
+// ─── Leagues, sports groups, badges ───────────────────────────────────────
+// Full team lists come from ESPN via /api/teams. League codes must match LEAGUES in api/_espn.js.
 
 export const CONTACT_EMAIL = "bandwagonsportsapp@gmail.com";
 
-export const SPORTS = [
-  { id: "NFL",  label: "NFL",      emoji: "🏈" },
-  { id: "NBA",  label: "NBA",      emoji: "🏀" },
-  { id: "MLB",  label: "MLB",      emoji: "⚾"  },
-  { id: "NHL",  label: "NHL",      emoji: "🏒" },
-  { id: "FIFA", label: "World Cup",emoji: "🌍" },
+/** Club leagues shown together under "Soccer Clubs", in picker order. */
+export const SOCCER_LEAGUES = ["ENG1", "ESP1", "GER1", "ITA1", "FRA1", "USA1", "MEX1", "ENG2", "ENG3", "ENG4"];
+
+export const LEAGUE_LABELS = {
+  NFL: "NFL", NBA: "NBA", MLB: "MLB", NHL: "NHL", FIFA: "World Cup",
+  ENG1: "Premier League", ESP1: "La Liga", GER1: "Bundesliga", ITA1: "Serie A", FRA1: "Ligue 1",
+  USA1: "MLS", MEX1: "Liga MX", ENG2: "Championship", ENG3: "League One", ENG4: "League Two",
+};
+
+/** The choices on the "Pick your sports" screen. Each covers one or more leagues. */
+export const GROUPS = [
+  { id: "NFL",    label: "NFL",          emoji: "🏈", leagues: ["NFL"] },
+  { id: "NBA",    label: "NBA",          emoji: "🏀", leagues: ["NBA"] },
+  { id: "MLB",    label: "MLB",          emoji: "⚾", leagues: ["MLB"] },
+  { id: "NHL",    label: "NHL",          emoji: "🏒", leagues: ["NHL"] },
+  { id: "FIFA",   label: "World Cup",    emoji: "🌍", leagues: ["FIFA"] },
+  { id: "SOCCER", label: "Soccer Clubs", emoji: "⚽", leagues: SOCCER_LEAGUES },
 ];
 
-export const sportLabel = id => SPORTS.find(s => s.id === id)?.label || id;
+export const sportLabel = id => LEAGUE_LABELS[id] || id;
+export const groupOf = league => GROUPS.find(g => g.leagues.includes(league))?.id || null;
+export const isSoccer = league => league === "FIFA" || SOCCER_LEAGUES.includes(league);
 
-export const TEAMS = {
+/** The original 38 teams (before full ESPN lists). Only used to carry over picks saved by older versions. */
+export const LEGACY_TEAMS = {
   NFL: [
     { id: "21", name: "Eagles",   city: "Philadelphia",  color: "#004C54", accent: "#A5ACAF" },
     { id: "6", name: "Cowboys",  city: "Dallas",        color: "#003594", accent: "#869397" },

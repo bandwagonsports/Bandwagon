@@ -1,0 +1,26 @@
+/**
+ * api/teams.js — every team in a league, from ESPN, for the team picker.
+ * /api/teams?sport=NFL  (or NBA, MLB, NHL, FIFA, or one soccer league code like ENG1)
+ * /api/teams?sport=SOCCER  → all supported club leagues together
+ * Cached a day: team lists only change between seasons.
+ */
+import { LEAGUES, SOCCER_LEAGUES, getTeams } from "./_espn.js";
+
+export default async function handler(req, res) {
+  const { sport } = req.query;
+  const codes = sport === "SOCCER" ? SOCCER_LEAGUES : LEAGUES[sport] ? [sport] : null;
+  if (!codes) return res.status(400).json({ error: "Unknown sport.", teams: [] });
+
+  const results = await Promise.allSettled(codes.map(getTeams));
+  const teams  = results.flatMap(r => (r.status === "fulfilled" ? r.value : []));
+  const failed = codes.filter((_, i) => results[i].status === "rejected");
+  failed.forEach(c => console.error("[teams]", c, results[codes.indexOf(c)].reason?.message));
+
+  if (!teams.length) {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(502).json({ error: "Team list unavailable.", teams: [], failed });
+  }
+  // A partial list (some leagues failed) is only cached briefly so the gaps fill in soon
+  res.setHeader("Cache-Control", failed.length ? "s-maxage=300" : "s-maxage=86400, stale-while-revalidate=86400");
+  return res.status(200).json({ teams, failed });
+}

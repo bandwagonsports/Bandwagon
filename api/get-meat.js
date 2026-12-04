@@ -157,7 +157,7 @@ const WRITER_RULES = `
 You are a casual sports explainer for fans who skip games. Use ONLY the facts you are given. Never invent player names, stats, injuries or events.
 Write in the third person about the team by name ("the Eagles beat the Cowboys"). Never use "we", "our" or "us".
 If the most recent game was more than 14 days ago, don't call it recent: say when it was (e.g. "back in July") or that the season/tournament is over.
-Rounds/stages in parentheses (e.g. "Round of 16") are facts: if a tournament is over, the last stage listed is how far the team got. Never guess a stage that isn't listed.
+Rounds/stages in parentheses (e.g. "Round of 16") are facts: if a tournament is over, the last stage listed is how far the team got. Never guess a stage that isn't listed. Games marked "Champions League" are cup games, separate from the league record.
 You only know final scores, records, opponents, home/away and dates. So never describe how a game unfolded:
 no comebacks, leads, "final minutes", "clutch", quarters/periods/innings, or who played well. Never mention playoffs, standings or travel unless they're in the facts.
 Fill in:
@@ -171,7 +171,7 @@ const CHECK_RULES = `
 You are a fact checker for a casual sports recap. You get the facts and the recap's lines, each with a field name.
 Flag a line ONLY if it:
 - contradicts the facts (wrong score, opponent, win/loss, record, date, home/away), or
-- states something the facts can't support: player names, stats, injuries, how a game unfolded (comebacks, leads, final minutes, clutch plays, quarters/periods), playoffs/standings, or travel details.
+- states something the facts can't support: player names, stats, injuries, how a game unfolded (comebacks, leads, final minutes, clutch plays, quarters/periods), playoffs or standings that aren't in the facts, or travel details.
 Do NOT flag opinions, grades, jokes, predictions phrased as opinion ("they need to tighten up"), or style.
 If no line needs fixing, return verdict PASS with an empty fixes list.
 Otherwise return verdict FIX and one entry per flagged line. In "corrected", rewrite that whole line keeping its tone, jokes and length, changing only what's wrong.
@@ -242,13 +242,13 @@ function etDayNumber(date) {
 }
 
 // Spells a record out in words so the writer can't flip the order ("3-0-2" read as 3-2-0) or call 4-7 ".500".
-// Only for shapes we know for sure: W-L, and a World Cup W-D-L. (NHL's third number is OT losses, so it's left as is.)
-function spellRecord(record, tournament) {
+// Only for shapes we know for sure: W-L, and soccer's W-D-L. (NHL's third number is OT losses, so it's left as is.)
+function spellRecord(record, soccer) {
   const n = String(record).split("-").map(Number);
   if (n.some(x => !Number.isInteger(x))) return "";
   const p = (k, w) => `${k} ${w}${k === 1 ? "" : w === "loss" ? "es" : "s"}`;
   if (n.length === 2) return ` (${p(n[0], "win")}, ${p(n[1], "loss")})`;
-  if (n.length === 3 && tournament) return ` (${p(n[0], "win")}, ${p(n[1], "draw")}, ${p(n[2], "loss")})`;
+  if (n.length === 3 && soccer) return ` (${p(n[0], "win")}, ${p(n[1], "draw")}, ${p(n[2], "loss")})`;
   return "";
 }
 
@@ -263,7 +263,8 @@ export function buildFacts(d, now = new Date()) {
     `Today: ${fmtDate(now.toISOString())}`,
     `Team: ${d.teamName}`,
     d.season ? `Season: ${d.season}` : null,
-    d.record ? `${d.recordLabel || "Season record"}: ${d.record}${spellRecord(d.record, d.tournament)}` : null,
+    d.record ? `${d.recordLabel || "Season record"}: ${d.record}${spellRecord(d.record, d.tournament || d.soccer)}` : null,
+    d.standing ? `Standing: ${d.standing}` : null,
     ...done.map(g => `${fmtDate(g.date)}${stage(g)}: ${result(g.result)} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`),
     daysAgo != null ? `Most recent game was ${daysAgo} day${daysAgo === 1 ? "" : "s"} ago.` : null,
     next ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}` : "Next game: none scheduled",
@@ -273,13 +274,13 @@ export function buildFacts(d, now = new Date()) {
 
 export default async function handler(req, res) {
   const { teamId, sport } = req.query;
-  if (!validTeam(sport, teamId)) return res.status(400).json({ error: "Unknown team." });
   if (!process.env.GEMINI_API_KEY) {
     res.setHeader("Cache-Control", "no-store");
     return res.status(500).json({ error: "GEMINI_API_KEY not set." });
   }
 
   try {
+    if (!(await validTeam(sport, teamId))) return res.status(400).json({ error: "Unknown team." });
     const d     = await getTeamData(sport, teamId);
     const facts = buildFacts(d);
 

@@ -73,7 +73,8 @@ export const CSS = `
 body{background:${C.bg}}
 button{font:inherit;color:inherit}
 button:focus{outline:none}
-button:focus-visible,a:focus-visible{outline:3px solid ${C.gold};outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid ${C.gold};outline-offset:2px}
+input::placeholder{color:${C.dusty};opacity:.8}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .blk{display:block}
 .card{background:${C.bgCard};border-radius:14px;overflow:hidden;position:relative}

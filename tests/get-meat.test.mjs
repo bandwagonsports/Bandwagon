@@ -46,6 +46,10 @@ test("buildFacts: World Cup record label and an old finished tournament", () => 
   assert.match(buildFacts({ ...usa, tournament: true, record: "3-0-2" }, NOW).text, /^World Cup results: 3-0-2 \(3 wins, 0 draws, 2 losses\)$/m);
   assert.match(buildFacts({ teamName: "B", record: "13-10-3", games: [] }, NOW).text, /^Season record: 13-10-3$/m); // NHL: left alone
   assert.match(buildFacts({ teamName: "C", record: "1-1", games: [] }, NOW).text, /\(1 win, 1 loss\)/);
+  // Soccer league: W-D-L spelled out, plus the table position
+  const arsenal = buildFacts({ teamName: "Arsenal", soccer: true, record: "9-3-1", recordLabel: "Premier League record", standing: "1st in English Premier League", games: [] }, NOW).text;
+  assert.match(arsenal, /^Premier League record: 9-3-1 \(9 wins, 3 draws, 1 loss\)$/m);
+  assert.match(arsenal, /^Standing: 1st in English Premier League$/m);
   assert.match(text, /^Most recent game was 150 days ago\.$/m);
   assert.match(text, /^Next game: none scheduled$/m);
 });

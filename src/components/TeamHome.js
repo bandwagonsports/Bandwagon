@@ -14,7 +14,7 @@ export default function TeamHome({ sport, tc, scores, scoresLoading, scoresError
           <div style={{ padding: "11px 15px 8px", background: `linear-gradient(90deg, ${tc}66, transparent)`, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <h2 className="pill" style={{ background: C.red + "33", color: C.redText }}>WHAT YOU MISSED</h2>
             {scores?.lastGame && (
-              <span style={small}>{scoreLine(scores.lastGame)} · {friendlyDate(scores.lastGame.date, { now })}</span>
+              <span style={small}>{scoreLine(scores.lastGame, sport)} · {friendlyDate(scores.lastGame.date, { now })}</span>
             )}
           </div>
           <div style={{ padding: "10px 15px 15px" }}>
@@ -38,7 +38,7 @@ export default function TeamHome({ sport, tc, scores, scoresLoading, scoresError
               <>
                 <div>
                   <div style={{ fontSize: 20, fontWeight: 900, color: C.cream }}>{matchup(scores.nextGame)}</div>
-                  <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT, marginTop: 2 }}>{friendlyDate(scores.nextGame.date, { time: true, now })}</div>
+                  <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT, marginTop: 2 }}>{friendlyDate(scores.nextGame.date, { time: true, now })}{scores.nextGame.competition ? ` · ${scores.nextGame.competition}` : ""}</div>
                 </div>
                 <div aria-hidden="true" style={{ width: 46, height: 46, borderRadius: 11, background: C.bgDeep, border: `1px solid ${C.dusty}33`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 800, color: C.dusty }}>
                   {scores.nextGame.oppAbbr}

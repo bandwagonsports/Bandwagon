@@ -3,7 +3,7 @@
  * ESPN returns either grouped athletes ({position, items:[...]}) or a flat list,
  * depending on sport. Both are handled; players are grouped by their position.
  */
-import { validTeam, espn } from "./_espn.js";
+import { validTeam, espn, LEAGUES } from "./_espn.js";
 
 // Familiar positions first, in the order fans think of them. Small related groups are merged
 // (e.g. OT/G/C → Offensive Line). Anything not listed lands in "Other Positions" at the end.
@@ -39,7 +39,7 @@ const POSITION_ORDER = {
     { label: "Defense", abbr: ["D"],             names: ["Defense", "Defenseman"] },
     { label: "Goalie",  abbr: ["G"],             names: ["Goaltender", "Goalie"] },
   ],
-  FIFA: [
+  SOCCER: [ // World Cup and every club league
     { label: "Forward",    abbr: ["F", "FW", "ST"], names: ["Forward", "Striker"] },
     { label: "Midfielder", abbr: ["M", "MF"],       names: ["Midfielder"] },
     { label: "Defender",   abbr: ["D", "DF"],       names: ["Defender"] },
@@ -81,14 +81,16 @@ function groupFor(sport, abbr, name) {
 }
 
 export default async function handler(req, res) {
-  const { teamId, sport } = req.query;
-  if (!validTeam(sport, teamId)) return res.status(400).json({ error: "Unknown team.", roster: [] });
+  const { teamId, sport: league } = req.query;
 
   try {
-    // Depth chart is optional: if ESPN has none (World Cup) or it fails, players keep ESPN's roster order
+    if (!(await validTeam(league, teamId))) return res.status(400).json({ error: "Unknown team.", roster: [] });
+    const soccer = !!LEAGUES[league].soccer;
+    const sport  = soccer ? "SOCCER" : league; // all soccer shares one position order
+    // Depth chart is optional: soccer has none, and if it fails players keep ESPN's roster order
     const [data, depth] = await Promise.all([
-      espn(sport, `/teams/${teamId}/roster`),
-      espn(sport, `/teams/${teamId}/depthcharts`).catch(() => null),
+      espn(league, `/teams/${teamId}/roster`),
+      soccer ? null : espn(league, `/teams/${teamId}/depthcharts`).catch(() => null),
     ]);
     const ranks = depthRanks(depth);
 

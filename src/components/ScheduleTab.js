@@ -2,8 +2,8 @@
 import { useMemo, useState } from "react";
 import { C, BODY_FONT, readableOn } from "../theme";
 import { sportLabel } from "../data";
-import { dayKey, daysFrom, friendlyDate, scoreLine, matchup } from "../utils";
-import { Shimmer, TeamMark } from "./common";
+import { dayKey, daysFrom, friendlyDate, scoreLine, matchup, resultLetter } from "../utils";
+import { Shimmer, TeamMark, teamAbbr } from "./common";
 
 export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, scoresError, now }) {
   const [monthOffset, setMonthOffset] = useState(0);
@@ -33,14 +33,15 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
               <div style={{ fontSize: scores?.record ? 32 : 20, fontWeight: 900, color: C.cream, letterSpacing: scores?.record ? -1 : 0 }}>
                 {scores?.record || (scoresError ? "—" : "No results yet")}
               </div>
+              {scores?.standing && <div style={{ fontSize: 12, color: C.tan, fontFamily: BODY_FONT, marginTop: 2 }}>{scores.standing}</div>}
               {scores?.lastGame && (
-                <div style={{ ...small, marginTop: 2 }}>Last: {scoreLine(scores.lastGame)} · {friendlyDate(scores.lastGame.date, { now })}</div>
+                <div style={{ ...small, marginTop: 2 }}>Last: {scoreLine(scores.lastGame, team.sport)} · {friendlyDate(scores.lastGame.date, { now })}</div>
               )}
             </>
           )}
         </div>
         <div aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 13, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: readableOn(tc, ta), boxShadow: `0 0 14px ${tc}66` }}>
-          {team.name.substring(0, 3).toUpperCase()}
+          {teamAbbr(team)}
         </div>
       </div>
 
@@ -110,7 +111,7 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
               <>
                 <div style={{ fontSize: 18, fontWeight: 900, color: C.cream, marginBottom: 4 }}>{matchup(g)}</div>
                 <div style={{ fontSize: 12, color: C.tan, fontFamily: BODY_FONT }}>
-                  {g.completed ? scoreLine(g) : friendlyDate(g.date, { time: true, now })}
+                  {g.completed ? scoreLine(g, team.sport) : friendlyDate(g.date, { time: true, now })}{g.competition ? ` · ${g.competition}` : ""}
                 </div>
               </>
             ) : (
@@ -146,12 +147,12 @@ export function AllSchedule({ teams, scoresMap, now }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 15, fontWeight: 800, color: C.cream }}>{x.t.name} <span style={{ fontWeight: 600, color: C.tan }}>{matchup(g)}</span></div>
                 <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT }}>
-                  {sportLabel(x.sp)} · {friendlyDate(g.date, { time: !g.completed, now })}
+                  {g.competition || sportLabel(x.sp)} · {friendlyDate(g.date, { time: !g.completed, now })}
                 </div>
               </div>
               {g.completed && (
                 <span style={{ fontSize: 15, fontWeight: 900, color: g.result === "W" ? C.green : g.result === "L" ? C.redText : C.gold, flexShrink: 0 }}>
-                  {g.result} {g.teamScore}–{g.oppScore}
+                  {resultLetter(g.result, x.sp)} {g.teamScore}–{g.oppScore}
                 </span>
               )}
             </li>

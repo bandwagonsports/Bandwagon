@@ -6,9 +6,9 @@ import { validTeam, getTeamData } from "./_espn.js";
 
 export default async function handler(req, res) {
   const { teamId, sport } = req.query;
-  if (!validTeam(sport, teamId)) return res.status(400).json({ error: "Unknown team." });
 
   try {
+    if (!(await validTeam(sport, teamId))) return res.status(400).json({ error: "Unknown team." });
     const d        = await getTeamData(sport, teamId);
     const done     = d.games.filter(g => g.completed);
     const upcoming = d.games.filter(g => !g.completed && !g.canceled);
@@ -19,6 +19,7 @@ export default async function handler(req, res) {
       season:      d.season,
       record:      d.record,
       recordLabel: d.recordLabel,
+      standing:    d.standing,
       lastGame: done.at(-1) || null,
       nextGame: upcoming[0] || null,
       games:    d.games,

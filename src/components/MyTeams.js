@@ -32,6 +32,7 @@ function TeamCard({ x, s, onOpen, now }) {
         <span style={{ flex: 1, minWidth: 0 }}>
           <span className="blk" style={{ fontSize: 19, fontWeight: 900, lineHeight: 1.1 }}>{x.t.name}</span>
           <span className="blk" style={small}>{sportLabel(x.sp)}{d?.record ? ` · ${d.record}` : ""}</span>
+          {d?.standing && <span className="blk" style={{ ...small, color: C.tan }}>{d.standing}</span>}
         </span>
         <ChevronRight size={18} color={C.dusty} aria-hidden="true" />
       </span>
@@ -42,13 +43,13 @@ function TeamCard({ x, s, onOpen, now }) {
           {d.lastGame && <>
             <span style={small}>Last</span>
             <span style={{ color: C.cream }}>
-              <span style={{ fontWeight: 700, color: resultColor(d.lastGame.result) }}>{scoreLine(d.lastGame)}</span>
+              <span style={{ fontWeight: 700, color: resultColor(d.lastGame.result) }}>{scoreLine(d.lastGame, x.sp)}</span>
               <span style={small}> · {friendlyDate(d.lastGame.date, { now })}</span>
             </span>
           </>}
           <span style={small}>Next</span>
           {d.nextGame
-            ? <span style={{ color: C.cream }}>{matchup(d.nextGame)}<span style={small}> · {friendlyDate(d.nextGame.date, { time: true, now })}</span></span>
+            ? <span style={{ color: C.cream }}>{matchup(d.nextGame)}<span style={small}> · {friendlyDate(d.nextGame.date, { time: true, now })}{d.nextGame.competition ? ` · ${d.nextGame.competition}` : ""}</span></span>
             : <span style={{ color: C.tan }}>{note}</span>}
         </span>
       )}

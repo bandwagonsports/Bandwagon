@@ -14,11 +14,13 @@ export function Shimmer({ lines = 3 }) {
   );
 }
 
+export const teamAbbr = t => (t.abbr || t.name.substring(0, 3)).toUpperCase();
+
 /** Team color circle (or rounded square) with a 3-letter abbreviation. Decorative: the team name is always shown as text nearby. */
 export function TeamMark({ t, size = 40, square = false, style }) {
   return (
     <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: size, height: size, borderRadius: square ? size * 0.27 : "50%", background: t.color, color: readableOn(t.color, t.accent), fontSize: size < 36 ? 10 : 12, fontWeight: 900, ...style }}>
-      {t.name.substring(0, 3).toUpperCase()}
+      {teamAbbr(t)}
     </span>
   );
 }

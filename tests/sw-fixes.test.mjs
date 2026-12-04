@@ -109,6 +109,14 @@ const offline = async () => {
   throw new TypeError("Failed to fetch");
 };
 const build = () => import("../scripts/sw-build.mjs"); // the build-time helper (fix 3)
+/** A healthy site: the home page, manifest and icon with their real types; anything else is JS. */
+const shellOrJs = req => {
+  const path = new URL(req.url).pathname;
+  if (path === "/") return html("<html>home</html>");
+  if (path === "/manifest.webmanifest") return ok("{}", "application/manifest+json");
+  if (path === "/icon-192.png") return ok("png", "image/png");
+  return js("app");
+};
 
 // ---------------------------------------------------------------------------------------------
 // Fix 1: every background save is handed to event.waitUntil, so the browser can't stop the worker
@@ -164,15 +172,28 @@ test("fix 2: a team checked again counts as new, so it isn't the next one droppe
   assert.ok(!api.has(`${ORIGIN}${team(1)}`), "least recently saved dropped instead");
 });
 
+test("pages limit: 60 different pages keep the newest 30, never dropping the home page, manifest or icon", async () => {
+  let online = true;
+  const sw = load(async req => (online ? shellOrJs(req) : offline()));
+  await sw.lifecycle("install");
+  for (let i = 0; i < 30; i++) await finish(await sw.request(`/team/${i}`, { mode: "navigate" }));
+  for (let i = 0; i < 30; i++) await finish(await sw.request(`/?team=${i}`, { mode: "navigate" })); // "/" with extras
+  const pages = sw.store("bw-pages-");
+  assert.equal(pages.size, 30, "capped");
+  for (const p of ["/", "/manifest.webmanifest", "/icon-192.png"]) assert.ok(pages.has(ORIGIN + p), `${p} kept`);
+  assert.ok(!pages.has(`${ORIGIN}/team/0`), "oldest page dropped");
+  assert.ok(!pages.has(`${ORIGIN}/?team=0`), "'/?team=0' isn't protected like '/'");
+  assert.ok(pages.has(`${ORIGIN}/?team=29`), "newest kept");
+  online = false;
+  assert.equal(await (await sw.request("/team/0", { mode: "navigate" })).res.text(), "<html>home</html>");
+});
+
 test("fix 2: the build's own JS/CSS are saved at install and never dropped by the /assets/ limit", async () => {
   const { injectBuildInfo } = await build();
   const assets = ["/assets/index-AAA.js", "/assets/index-AAA.css"];
   const code = injectBuildInfo(SOURCE, { version: "t1", assets });
   let online = true;
-  const sw = load(
-    async req => (online ? (req.url.endsWith(".js") ? js("app") : html("<html>home</html>")) : offline()),
-    { code },
-  );
+  const sw = load(async req => (online ? shellOrJs(req) : offline()), { code });
   await sw.lifecycle("install");
   for (const a of assets) assert.ok(sw.store("bw-static-").has(ORIGIN + a), `${a} saved at install`);
 
@@ -214,18 +235,26 @@ test("fix 3: activating a new build deletes every other build's caches, keeps it
   const { injectBuildInfo } = await build();
   const code = injectBuildInfo(SOURCE, { version: "new1", assets: [] });
   const sw = load(async () => html(""), { code });
-  for (const name of ["bw-pages-v2", "bw-api-v2", "bw-static-v2", "bw-api-old9", "bw-pages-new1", "someone-else"])
+  for (const name of [
+    "bw-pages-v2",
+    "bw-api-v2",
+    "bw-api-v3",
+    "bw-static-v2",
+    "bw-api-old9",
+    "bw-pages-new1",
+    "someone-else",
+  ])
     sw.stores.set(name, new Map());
   await sw.lifecycle("activate");
-  // bw-api-v2 stays: saved scores and recaps don't depend on the build, so a deploy doesn't wipe them
-  assert.deepEqual([...sw.stores.keys()].sort(), ["bw-api-v2", "bw-pages-new1", "someone-else"]);
+  // bw-api-v3 stays: saved scores and recaps don't depend on the build, so a deploy doesn't wipe them.
+  // bw-api-v2 goes: it was saved under the old, looser rules.
+  assert.deepEqual([...sw.stores.keys()].sort(), ["bw-api-v3", "bw-pages-new1", "someone-else"]);
 });
 
 test("fix 3: vite.config.mjs runs the sw build step", async () => {
   const { default: config } = await import("../vite.config.mjs");
   assert.ok(config.plugins.flat().some(p => p?.name === "bandwagon-sw-build"));
 });
-
 // ---------------------------------------------------------------------------------------------
 // Fix 4: getting updates after a deploy.
 // ---------------------------------------------------------------------------------------------
@@ -234,8 +263,36 @@ test("fix 4: if saving the home page fails during install, the install fails (th
   await assert.rejects(sw.lifecycle("install"));
 });
 
+test("install: the home page, manifest and icon are all saved when the site answers properly", async () => {
+  const sw = load(async req => shellOrJs(req));
+  await sw.lifecycle("install");
+  const pages = sw.store("bw-pages-");
+  for (const p of ["/", "/manifest.webmanifest", "/icon-192.png"]) assert.ok(pages.has(ORIGIN + p), `${p} saved`);
+  assert.equal(await pages.get(`${ORIGIN}/icon-192.png`).clone().text(), "png");
+});
+
+test("install: an icon or manifest answered with the home page (HTML) fails the install, nothing saved", async () => {
+  for (const missing of ["/icon-192.png", "/manifest.webmanifest"]) {
+    const sw = load(async req => (new URL(req.url).pathname === missing ? html("<html>home</html>") : shellOrJs(req)));
+    await assert.rejects(sw.lifecycle("install"), /with HTML/, `${missing} as HTML is refused`);
+    assert.equal(sw.store("bw-pages-").size, 0, "nothing half-saved");
+  }
+});
+
+test("install: a redirected or non-200 shell file fails the install", async () => {
+  const redirected = () => {
+    const r = ok("png", "image/png");
+    Object.defineProperty(r, "redirected", { value: true });
+    return r;
+  };
+  for (const bad of [redirected, () => new Response("gone", { status: 404 })]) {
+    const sw = load(async req => (new URL(req.url).pathname === "/icon-192.png" ? bad() : shellOrJs(req)));
+    await assert.rejects(sw.lifecycle("install"));
+  }
+});
+
 /** Fakes for the page side: navigator.serviceWorker and document. */
-function pageFakes({ hadController }) {
+function pageFakes({ hadController, activeWorker = false }) {
   const on = {};
   const sw = {
     controller: hadController ? {} : null,
@@ -244,7 +301,7 @@ function pageFakes({ hadController }) {
   const docOn = {};
   const doc = { visibilityState: "visible", addEventListener: (t, fn) => (docOn[t] = fn) };
   const calls = { reload: 0, update: 0 };
-  const registration = { update: async () => calls.update++ };
+  const registration = { active: activeWorker ? {} : null, update: async () => calls.update++ };
   const fire = t => on[t]?.();
   const clock = { t: 1_000_000 };
   const setVisible = v => {
@@ -308,6 +365,16 @@ test("fix 4: the very first install (nothing in control before) never reloads", 
   f.fire("controllerchange");
   f.away(60 * 60 * 1000);
   assert.equal(f.calls.reload, 0);
+});
+
+test("fix 4: after a hard refresh (page not controlled, worker active) an update still reloads later", async () => {
+  const { watchForUpdates, AWAY_MS } = await updates();
+  const f = pageFakes({ hadController: false, activeWorker: true });
+  watchForUpdates(f.opts());
+  f.fire("controllerchange"); // a deploy's new worker takes over this page
+  assert.equal(f.calls.reload, 0, "not while the user is looking");
+  f.away(AWAY_MS);
+  assert.equal(f.calls.reload, 1, "the new version is picked up");
 });
 
 test("fix 4: coming back to an app left open asks for a new version", async () => {

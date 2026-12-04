@@ -175,7 +175,7 @@ test("old CRA /static/ paths are no longer treated as permanent files", async ()
   assert.equal(sw.stores.has("bw-static-dev"), false);
 });
 
-test("activating deletes older builds' caches and v1's saved answers; keeps saved v2 answers and other sites'", async () => {
+test("activating deletes older builds' caches and v1/v2 saved answers; keeps saved v3 answers and other sites'", async () => {
   const sw = load(async () => new Response("", { status: 200 }));
   for (const name of [
     "bw-pages-v1",
@@ -184,12 +184,13 @@ test("activating deletes older builds' caches and v1's saved answers; keeps save
     "bw-pages-v2",
     "bw-static-v2",
     "bw-api-v2",
+    "bw-api-v3",
     "bw-pages-dev",
     "someone-else",
   ])
     sw.stores.set(name, new Map());
   await sw.lifecycle("activate");
-  assert.deepEqual([...sw.stores.keys()].sort(), ["bw-api-v2", "bw-pages-dev", "someone-else"]);
+  assert.deepEqual([...sw.stores.keys()].sort(), ["bw-api-v3", "bw-pages-dev", "someone-else"]);
 });
 
 test("leaves other sites and non-GET requests alone", async () => {

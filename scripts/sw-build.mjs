@@ -57,6 +57,10 @@ export function swBuildPlugin() {
       const code = readFileSync(swFile, "utf8");
       const version = buildVersion(assets, code);
       writeFileSync(swFile, injectBuildInfo(code, { version, assets }));
+      // Read it back: the file on disk must really carry this build's details
+      const back = readBuildInfo(readFileSync(swFile, "utf8"));
+      if (back.version !== version || JSON.stringify(back.assets) !== JSON.stringify(assets))
+        throw new Error(`sw-build: build/sw.js wasn't filled in correctly (got version ${back.version})`);
       console.log(`sw-build: build/sw.js version ${version}, ${assets.length} files saved at install`);
     },
   };

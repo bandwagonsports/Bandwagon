@@ -8,13 +8,15 @@
  *   away for a while (AWAY_MS). A quick switch to another app and back (checking a text, a share
  *   sheet) never reloads, so nothing in progress is lost; the old code keeps working until then.
  * - The very first install (nothing was in control before) never reloads: the page is already new.
+ *   A worker that is already active also counts as "in control", even if this page isn't controlled
+ *   (after a hard refresh), so a later update there still gets picked up.
  *
  * Everything is passed in, so tests can use fakes (`now` is the clock).
  */
 export const AWAY_MS = 5 * 60 * 1000; // 5 minutes off screen counts as "came back later"
 
 export function watchForUpdates({ serviceWorker, document, registration, reload, now = () => Date.now() }) {
-  let controlled = Boolean(serviceWorker.controller);
+  let controlled = Boolean(serviceWorker.controller || registration.active);
   let newVersionWaiting = false;
   let reloaded = false;
   let hiddenAt = null; // when the app last went off screen

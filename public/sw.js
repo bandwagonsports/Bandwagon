@@ -16,30 +16,50 @@
  * previous build's page and /assets/ caches, so nobody is left with files from an older build.
  * Saved API answers (scores, recaps) are kept across deploys: their cache name only changes if the
  * answers' shape changes (then rename API below, and every user's saved answers are dropped once).
+ *   v2: saved any 2xx answer   v3: only complete 200s (v2 may hold partial lists, empty rosters...)
  */
 const BUILD = { version: "dev", assets: [] }; // __BW_BUILD__
 const VERSION = BUILD.version;
 const PAGES = `bw-pages-${VERSION}`;
-const API = "bw-api-v2";
+const API = "bw-api-v3";
 const STATIC = `bw-static-${VERSION}`;
 const KEEP = [PAGES, API, STATIC];
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png"];
-// This build's own JS/CSS: saved at install (so the saved home page always opens offline) and never
-// dropped by the size limit below.
-const OWN = new Set(BUILD.assets);
+// Saved at install and never dropped by the size limits below: this build's own JS/CSS (so the saved
+// home page always opens offline) and the home page, manifest and icon. Exact paths: "/?x=1" isn't "/".
+const OWN = new Set([...BUILD.assets, ...SHELL]);
 const MAX_STATIC = 60; // fonts and other /assets/ files beyond this many get dropped, oldest first
 const MAX_API = 120;
+const MAX_PAGES = 30; // other pages and files (privacy page, other icons...) beyond this many, oldest first
 
 // If saving the home page or this build's files fails (bad signal mid-update), the install fails on
 // purpose: the browser keeps the old worker and its offline copy, and tries the update again later.
 self.addEventListener("install", event => {
   event.waitUntil(
-    Promise.all([
-      caches.open(PAGES).then(c => c.addAll(SHELL)),
-      caches.open(STATIC).then(c => c.addAll(BUILD.assets)),
-    ]).then(() => self.skipWaiting()),
+    Promise.all([saveShell(), caches.open(STATIC).then(c => c.addAll(BUILD.assets))]).then(() => self.skipWaiting()),
   );
 });
+
+/**
+ * Save the home page, manifest and icon. Each must be a direct 200, and only "/" may be HTML: a missing
+ * file is answered with the home page by vercel.json's catch-all, and that must never be saved as the
+ * icon or manifest. Any problem fails the install (the old worker stays). Nothing is saved unless all
+ * of them are good.
+ */
+async function saveShell() {
+  const answers = await Promise.all(
+    SHELL.map(async path => {
+      const req = new Request(new URL(path, self.location.origin).href);
+      const res = await fetch(req);
+      const html = /text\/html/i.test(res.headers.get("Content-Type") || "");
+      if (res.status !== 200 || res.redirected || (html && path !== "/"))
+        throw new Error(`sw install: ${path} answered ${res.status}${html ? " with HTML" : ""}`);
+      return [req, res];
+    }),
+  );
+  const cache = await caches.open(PAGES);
+  await Promise.all(answers.map(([req, res]) => cache.put(req, res)));
+}
 
 self.addEventListener("activate", event => {
   event.waitUntil(
@@ -64,7 +84,7 @@ self.addEventListener("fetch", event => {
   if (req.mode === "navigate") answer = page(req, saves);
   else if (url.pathname.startsWith("/api/")) answer = api(req, saves);
   else if (url.pathname.startsWith("/assets/")) answer = staticFile(req, saves);
-  else answer = networkFirst(req, PAGES, saves);
+  else answer = networkFirst(req, PAGES, saves, MAX_PAGES);
   event.respondWith(answer);
   // Called right away (not later), which every browser accepts. Waits for the answer, then the saves.
   event.waitUntil(answer.then(() => Promise.all(saves)).catch(() => {}));
@@ -73,7 +93,7 @@ self.addEventListener("fetch", event => {
 async function page(req, saves) {
   try {
     const res = await fetch(req);
-    if (saveable(req, res)) saves.push(put(PAGES, req, res.clone()));
+    if (saveable(req, res)) saves.push(put(PAGES, req, res.clone(), MAX_PAGES));
     return res;
   } catch {
     const cache = await caches.open(PAGES);
@@ -111,10 +131,10 @@ async function staticFile(req, saves) {
   return res;
 }
 
-async function networkFirst(req, name, saves) {
+async function networkFirst(req, name, saves, max) {
   try {
     const res = await fetch(req);
-    if (saveable(req, res)) saves.push(put(name, req, res.clone()));
+    if (saveable(req, res)) saves.push(put(name, req, res.clone(), max));
     return res;
   } catch (err) {
     const hit = await (await caches.open(name)).match(req);
@@ -139,7 +159,7 @@ function saveable(req, res) {
 
 /**
  * Save a response; with `max`, drop the oldest entries beyond it (re-saving an entry makes it the newest).
- * This build's own JS/CSS are never dropped.
+ * The files in OWN (this build's JS/CSS, the home page, manifest and icon) are never dropped.
  */
 async function put(name, req, res, max) {
   try {
@@ -147,7 +167,10 @@ async function put(name, req, res, max) {
     await cache.put(req, res);
     if (max) {
       const keys = await cache.keys();
-      const droppable = keys.filter(k => !OWN.has(new URL(k.url).pathname));
+      const droppable = keys.filter(k => {
+        const u = new URL(k.url);
+        return !OWN.has(u.pathname + u.search);
+      });
       const over = Math.max(0, keys.length - max);
       await Promise.all(droppable.slice(0, over).map(k => cache.delete(k)));
     }

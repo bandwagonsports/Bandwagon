@@ -94,5 +94,9 @@ export function useDialog({ onClose, initialFocusRef, returnFocusRef, containerR
       document.removeEventListener("keydown", onKey);
       if (opener?.isConnected) opener.focus();
     };
-  }, []); // runs once per open (the dialog unmounts on close)
+    // Intentionally empty: this runs once per open (the dialog unmounts on close). Re-running it would
+    // move focus back to the first field and re-save the opener mid-dialog. The refs are stable objects
+    // read at keypress time, onClose goes through closeRef, and `trap` never changes while open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 }

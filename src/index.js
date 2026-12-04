@@ -1,6 +1,7 @@
 import React, { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 // Fonts are bundled with the site (no requests to Google). Same weights as the old Google Fonts link.
 import "@fontsource/barlow/400.css";
@@ -14,7 +15,9 @@ import "@fontsource/barlow-condensed/900.css";
 const root = createRoot(document.getElementById("root"));
 root.render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 );
 

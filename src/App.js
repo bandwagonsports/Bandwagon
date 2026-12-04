@@ -1,5 +1,5 @@
 // Bandwagon: app state, data loading, and which screen to show. The pieces live in src/components.
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { C, CSS, HEAD_FONT } from "./theme";
 import { BADGES, TABS, groupOf } from "./data";
 import { dayKey, refreshAllowed } from "./utils";
@@ -101,7 +101,8 @@ export default function Bandwagon() {
 
   // ── Which teams, and which one is showing
   // In the user's own order (new picks go at the end; "Your teams" panel reorders them)
-  const allTeams = picks.map(p => ({ sp: p.sport, tid: p.id, t: p, key: `${p.sport}:${p.id}` }));
+  // Memoized so it only changes when the picks do (the loading effects below depend on it)
+  const allTeams = useMemo(() => picks.map(p => ({ sp: p.sport, tid: p.id, t: p, key: `${p.sport}:${p.id}` })), [picks]);
   // "Done" on the sports/team screens appears once a team in a chosen sport is already picked
   const canFinish = picks.some(p => groups.includes(groupOf(p.sport)));
   const multi  = allTeams.length > 1;
@@ -144,18 +145,18 @@ export default function Bandwagon() {
       : { data, loading: false, offline, fallback: data === MEAT_FALLBACK || data === MEAT_OFFLINE } }));
   }, []);
 
-  // Scores for every team (the My Teams overview needs them all; they're small and cached for 5 min)
-  const teamKeys = allTeams.map(x => x.key).join(",");
+  // Scores for every team (the My Teams overview needs them all; they're small and cached for 5 min).
+  // Re-runs whenever scoresMap changes too, but only teams with no entry yet are fetched, so that's a no-op.
   useEffect(() => {
     if (screen !== "app") return;
     allTeams.forEach(x => { if (!scoresMap[x.key]) loadScores(x); });
-  }, [teamKeys, screen]);
+  }, [allTeams, screen, scoresMap, loadScores]);
 
-  // AI recap only for the team being viewed
+  // AI recap only for the team being viewed (again, only when it has no entry yet)
   useEffect(() => {
     if (screen !== "app" || !cur || meatMap[cur.key]) return;
     loadMeat(cur);
-  }, [curKey, screen]);
+  }, [cur, screen, meatMap, loadMeat]);
 
   const shown   = isAll ? allTeams : cur ? [cur] : [];
   const busy    = shown.some(x => scoresMap[x.key]?.loading) || (!!cur && !!mm?.loading && !!mm?.data);
@@ -175,6 +176,10 @@ export default function Bandwagon() {
   useEffect(() => {
     if (!online) { wasOffline.current = true; return; }
     if (wasOffline.current && screen === "app") { wasOffline.current = false; refresh(true); }
+    // Intentionally only [online]: this reacts to the connection changing, not to screen or data changes.
+    // `refresh` is a new function every render, and adding `screen` would fire a refresh when someone
+    // finishes onboarding after having been offline, which this was never meant to do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
 
   // ── Streak

@@ -5,4 +5,5 @@ build/
 # Secret settings: never upload
 .env
 .env.*
+!.env.example
 .vercel/

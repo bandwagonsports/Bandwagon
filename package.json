@@ -2,6 +2,9 @@
   "name": "bandwagon",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": "26.x"
+  },
   "dependencies": {
     "@fontsource/barlow": "^5.3.0",
     "@fontsource/barlow-condensed": "^5.3.0",
@@ -16,7 +19,51 @@
     "build": "react-scripts build",
     "test": "react-scripts test",
     "test:api": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs",
+    "lint": "eslint --max-warnings 0 --ext .js,.mjs src api tests public/sw.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "eject": "react-scripts eject"
+  },
+  "eslintConfig": {
+    "root": true,
+    "extends": [
+      "react-app",
+      "plugin:jsx-a11y/recommended"
+    ],
+    "plugins": [
+      "jsx-a11y"
+    ],
+    "env": {
+      "es2020": true
+    },
+    "rules": {
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "error"
+    },
+    "overrides": [
+      {
+        "files": [
+          "api/**/*.js",
+          "tests/**/*.mjs"
+        ],
+        "env": {
+          "node": true,
+          "browser": false
+        }
+      },
+      {
+        "files": [
+          "public/sw.js"
+        ],
+        "env": {
+          "serviceworker": true,
+          "browser": false
+        },
+        "rules": {
+          "no-restricted-globals": "off"
+        }
+      }
+    ]
   },
   "browserslist": {
     "production": [
@@ -29,5 +76,12 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "devDependencies": {
+    "eslint": "8.57.1",
+    "eslint-config-react-app": "7.0.1",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react-hooks": "4.6.2",
+    "prettier": "3.10.2"
   }
 }

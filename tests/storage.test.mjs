@@ -53,6 +53,51 @@ test("version 2: bad entries and repeats are ignored; soccer leagues are kept", 
   assert.equal(s.picks[1].color, "#3a4450"); // invalid color replaced
 });
 
+test("corrupt or tampered saves never throw; the app starts fresh or keeps what's still valid", () => {
+  const fresh = { groups: [], picks: [], streak: 0, lastCheckIn: null, checkedIn: false, screen: "sports" };
+  for (const bad of [
+    "{not json", "", "null", "5", '"text"', "[1,2,3]", "true",
+    JSON.stringify({ v: 2, groups: "NFL", picks: "Eagles" }),
+    JSON.stringify({ v: 2, groups: [{}], picks: [null, 7, "x", [], { sport: {}, id: {} }] }),
+    JSON.stringify({ selSports: "NFL", selTeams: [] }),
+    JSON.stringify({ selSports: ["constructor", "__proto__"], selTeams: { constructor: ["1"] } }),
+    JSON.stringify({ v: 2, picks: [{ sport: "constructor", id: "1" }, { sport: "toString", id: "2" }] }),
+  ]) {
+    store.set("bandwagon_v1", bad);
+    assert.deepEqual(loadSaved(), fresh, bad);
+  }
+  // Valid parts survive: the sport stays chosen even though its team list was garbage
+  store.set("bandwagon_v1", JSON.stringify({ selSports: ["NFL"], selTeams: { NFL: "21" } }));
+  assert.deepEqual(loadSaved(), { ...fresh, groups: ["NFL"] });
+});
+
+test("tampered fields are cleaned one by one", () => {
+  store.set("bandwagon_v1", JSON.stringify({ v: 2, groups: ["NFL", "NFL", 5], streak: "lots", lastCheckIn: { evil: 1 },
+    picks: [{ sport: "NFL", id: 21, name: { x: 1 }, full: ["a"], abbr: 12345, city: null }] }));
+  const s = loadSaved();
+  assert.deepEqual(s.groups, ["NFL"]);
+  assert.equal(s.streak, 0);
+  assert.equal(s.lastCheckIn, null);
+  assert.deepEqual(s.picks, [{ sport: "NFL", id: "21", name: "Team", full: "Team", city: "", abbr: "1234", color: "#3a4450", accent: "#ffffff" }]);
+
+  store.set("bandwagon_v1", JSON.stringify({ v: 2, streak: -4, lastCheckIn: "2026-13-99 <b>" }));
+  assert.equal(loadSaved().streak, 0);
+  store.set("bandwagon_v1", JSON.stringify({ v: 2, streak: 1e300 }));
+  assert.equal(loadSaved().streak, 100000); // absurd numbers are capped
+  store.set("bandwagon_v1", JSON.stringify({ v: 2, picks: Array.from({ length: 500 }, (_, i) => ({ sport: "NFL", id: String(i + 1) })) }));
+  assert.equal(loadSaved().picks.length, 100);
+});
+
+test("localStorage itself failing (blocked or private mode) starts fresh", () => {
+  const real = globalThis.localStorage;
+  globalThis.localStorage = { getItem() { throw new Error("SecurityError"); } };
+  try {
+    assert.equal(loadSaved().screen, "sports");
+  } finally {
+    globalThis.localStorage = real;
+  }
+});
+
 test("clearing everything leaves nothing saved", () => {
   saveState({ groups: [], picks: [], streak: 0, lastCheckIn: null });
   assert.equal(store.has("bandwagon_v1"), false);

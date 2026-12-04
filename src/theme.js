@@ -1,0 +1,119 @@
+// ─── Worn All-Star Palette + shared styles ─────────────────────────────────
+export const C = {
+  bg:      "#1D2329",
+  bgCard:  "#232B33",
+  bgDeep:  "#181E24",
+  cream:   "#F4E8C1",
+  tan:     "#D2B48C",
+  red:     "#DD2F52",   // backgrounds, dots, borders (a hair darker so white text on it passes WCAG AA)
+  blue:    "#6C8EAD",   // backgrounds, dots, borders
+  redText: "#EC7B92",   // red/blue used as TEXT: lightened just enough for 4.5:1 contrast
+  blueText:"#92ABC2",
+  gold:    "#F5C842",
+  green:   "#4ade80",
+  midnight:"#1D2329",
+  dusty:   "#C9D6DF",
+};
+
+export const BODY_FONT = "'Barlow',sans-serif";
+export const HEAD_FONT = "'Barlow Condensed',sans-serif";
+
+export const GRAIN = `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E")`;
+
+export function ratingColor(r) {
+  if (!r) return C.dusty;
+  if (r[0] === "A") return C.green;
+  if (r[0] === "B") return C.blueText;
+  if (r[0] === "C") return C.gold;
+  return C.redText;
+}
+
+// ─── Contrast helpers (WCAG AA = 4.5:1 for normal text) ───────────────────
+function hexRgb(h) {
+  h = h.replace("#", "");
+  if (h.length === 3) h = h.split("").map(c => c + c).join("");
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+}
+function luminance(h) {
+  const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function mixHex(a, b, t) {
+  const A = hexRgb(a), B = hexRgb(b);
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+// Team accent text on the team color: keeps the accent when it's readable, otherwise nudges it
+// lighter or darker (whichever needs the smaller change) until it reaches 4.5:1.
+const readableCache = {};
+export function readableOn(bg, fg) {
+  const k = bg + fg;
+  if (readableCache[k]) return readableCache[k];
+  let best = fg;
+  if (contrast(fg, bg) < 4.5) {
+    best = null;
+    for (let t = 0.05; t <= 1.0001 && !best; t += 0.05) {
+      for (const target of ["#ffffff", "#000000"]) {
+        const c = mixHex(fg, target, t);
+        if (contrast(c, bg) >= 4.5) { best = c; break; }
+      }
+    }
+    best = best || (contrast("#ffffff", bg) > contrast("#000000", bg) ? "#ffffff" : "#000000");
+  }
+  return (readableCache[k] = best);
+}
+
+// ─── CSS ──────────────────────────────────────────────────────────────────
+export const CSS = `
+*{box-sizing:border-box;margin:0;padding:0}
+::-webkit-scrollbar{display:none}
+body{background:${C.bg}}
+button{font:inherit;color:inherit}
+button:focus{outline:none}
+button:focus-visible,a:focus-visible{outline:3px solid ${C.gold};outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.blk{display:block}
+.card{background:${C.bgCard};border-radius:14px;overflow:hidden;position:relative}
+.card::after{content:'';position:absolute;inset:0;background:${GRAIN};pointer-events:none;border-radius:14px}
+.pill{display:inline-block;padding:3px 10px;border-radius:100px;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;font-family:${BODY_FONT}}
+.chip{display:block;width:100%;padding:12px;border-radius:12px;cursor:pointer;text-align:center;border:2px solid ${C.dusty}33;background:${C.bgCard};transition:all .2s;position:relative;overflow:hidden;font-family:${HEAD_FONT}}
+.chip::after{content:'';position:absolute;inset:0;background:${GRAIN};pointer-events:none}
+.trow{display:flex;width:100%;text-align:left;align-items:center;padding:13px 14px;border-radius:12px;cursor:pointer;border:2px solid ${C.dusty}33;background:${C.bgCard};margin-bottom:8px;transition:all .2s;position:relative;overflow:hidden;font-family:${HEAD_FONT}}
+.trow::after{content:'';position:absolute;inset:0;background:${GRAIN};pointer-events:none}
+.cal-cell{width:100%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;cursor:pointer;padding:0}
+.icon-btn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:18px;border:1px solid ${C.dusty}44;background:${C.bgCard};color:${C.cream};cursor:pointer;flex-shrink:0}
+.av-btn{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:none;cursor:pointer;flex-shrink:0;width:62px;padding:2px 0}
+.av{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;font-size:12px;font-weight:900;font-family:${HEAD_FONT};transition:box-shadow .2s}
+.av-label{font-size:12px;font-weight:700;font-family:${BODY_FONT};max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;display:flex;background:${C.bgDeep};border-top:1px solid ${C.dusty}22;z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+.bn-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 8px;border:none;background:transparent;cursor:pointer;font-family:${BODY_FONT};font-size:11px;font-weight:700;letter-spacing:.2px}
+.tcard{display:block;width:100%;text-align:left;border:1px solid ${C.dusty}22;cursor:pointer;padding:14px 15px;color:${C.cream};font-family:${HEAD_FONT}}
+.text-btn{background:none;border:none;cursor:pointer;font-family:${BODY_FONT}}
+.backdrop{position:fixed;inset:0;z-index:90;background:#0008}
+.sheet{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;max-height:88vh;overflow-y:auto;z-index:100;background:${C.bgCard};border-radius:18px 18px 0 0;border:1px solid ${C.dusty}33;padding:18px 18px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -8px 40px #000c;animation:su .25s ease}
+.sheet h3{font-size:11px;font-weight:800;color:${C.dusty};letter-spacing:1px;margin:20px 0 8px;font-family:${BODY_FONT}}
+.sheet p{font-size:13px;line-height:1.55;color:${C.dusty};font-family:${BODY_FONT}}
+.sheet a{color:${C.gold}}
+.btn{padding:11px 16px;border-radius:11px;border:none;cursor:pointer;font-family:${HEAD_FONT};font-size:15px;font-weight:800}
+.toast-region{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));z-index:120;width:calc(100% - 32px);max-width:398px;pointer-events:none}
+.toast{background:#2a2100;border:1px solid ${C.gold}88;color:${C.gold};padding:12px 14px;border-radius:12px;font-weight:800;font-size:16px;text-align:center;box-shadow:0 6px 30px #000c;animation:su .3s ease}
+.footer{padding:22px 20px 28px;border-top:1px solid ${C.dusty}22;text-align:center;font-family:${BODY_FONT};font-size:11px;line-height:1.6;color:${C.dusty}}
+.footer nav{display:flex;justify-content:center;gap:18px;margin-top:8px}
+.footer a{color:${C.cream};text-decoration:underline;text-underline-offset:2px;font-size:12px}
+.ai{animation:su .3s ease forwards;opacity:0}
+@keyframes su{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.sheet,.toast{animation-name:fu}
+@keyframes fu{from{opacity:0}to{opacity:1}}
+.bump{animation:bmp .5s ease}
+@keyframes bmp{0%{transform:scale(1)}40%{transform:scale(1.3)}100%{transform:scale(1)}}
+.pulse{animation:pl 1.5s ease-in-out infinite}
+@keyframes pl{0%,100%{opacity:1}50%{opacity:0.4}}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+`;

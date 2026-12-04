@@ -1,0 +1,59 @@
+// ─── Small helpers: dates, score lines ─────────────────────────────────────
+
+// Local-time YYYY-MM-DD key (used for calendar matching and streak days)
+export function dayKey(d) {
+  const x = d instanceof Date ? d : new Date(d);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
+
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** Whole calendar days from `now` to `date` (negative = in the past). */
+export function daysFrom(date, now = new Date()) {
+  return Math.round((startOfDay(new Date(date)) - startOfDay(now)) / 86400000);
+}
+
+/**
+ * Friendly date: "Today", "Tomorrow", "Yesterday", "Saturday" (this week ahead),
+ * "3 days ago" (this past week), otherwise "Sat, Dec 6" (+ year if not this year).
+ * With { time: true } adds the start time: "Tomorrow · 1:00 PM".
+ */
+export function friendlyDate(dateStr, { time = false, now = new Date() } = {}) {
+  if (!dateStr) return "TBD";
+  const d = new Date(dateStr);
+  if (isNaN(d)) return "TBD";
+  const n = daysFrom(d, now);
+  let label;
+  if (n === 0) label = "Today";
+  else if (n === 1) label = "Tomorrow";
+  else if (n === -1) label = "Yesterday";
+  else if (n > 1 && n < 7) label = d.toLocaleDateString("en-US", { weekday: "long" });
+  else if (n < -1 && n > -7) label = `${-n} days ago`;
+  else label = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  if (time) label += ` · ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+  return label;
+}
+
+/** "just now", "5 min ago", "2 hr ago" */
+export function timeAgo(ts, now = Date.now()) {
+  const min = Math.floor((now - ts) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  return `${Math.floor(min / 60)} hr ago`;
+}
+
+// "W 27–20 vs DAL"
+export function scoreLine(g) {
+  if (!g) return "";
+  if (g.teamScore == null) return "Upcoming";
+  return `${g.result ? g.result + " " : ""}${g.teamScore}–${g.oppScore} ${g.homeAway === "home" ? "vs" : "@"} ${g.oppAbbr}`;
+}
+
+/** "vs Dallas Cowboys" / "@ Dallas Cowboys" */
+export const matchup = g => `${g.homeAway === "home" ? "vs" : "@"} ${g.opponent}`;
+
+/** A short note when a team has nothing scheduled (offseason, or a finished tournament). Null otherwise. */
+export function seasonNote(sport, data) {
+  if (!data || data.nextGame) return null;
+  return sport === "FIFA" ? "World Cup finished" : "Offseason · no games scheduled";
+}

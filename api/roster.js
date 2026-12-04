@@ -4,6 +4,7 @@
  * depending on sport. Both are handled; players are grouped by their position.
  */
 import { validTeam, espn, LEAGUES } from "./_espn.js";
+import { guard, PARAMS } from "./_guard.js";
 
 // Familiar positions first, in the order fans think of them. Small related groups are merged
 // (e.g. OT/G/C → Offensive Line). Anything not listed lands in "Other Positions" at the end.
@@ -107,8 +108,13 @@ export function playerDetails(a, fullPos, sport) {
   return Object.fromEntries(Object.entries(d).filter(([, v]) => v != null && v !== ""));
 }
 
+// Exactly these params, in this order: /api/roster?teamId=21&sport=NFL
+export const SPEC = [["teamId", PARAMS.teamId], ["sport", PARAMS.league]];
+
 export default async function handler(req, res) {
-  const { teamId, sport: league } = req.query;
+  const q = guard(req, res, SPEC, { roster: [] });
+  if (!q) return;
+  const { teamId, sport: league } = q;
 
   try {
     if (!(await validTeam(league, teamId))) return res.status(400).json({ error: "Unknown team.", roster: [] });

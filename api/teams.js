@@ -4,12 +4,17 @@
  * /api/teams?sport=SOCCER  → all supported club leagues together
  * Cached a day: team lists only change between seasons.
  */
-import { LEAGUES, SOCCER_LEAGUES, getTeams } from "./_espn.js";
+import { SOCCER_LEAGUES, getTeams } from "./_espn.js";
+import { guard, PARAMS } from "./_guard.js";
+
+// Exactly one param: /api/teams?sport=NFL (a league code, or SOCCER)
+export const SPEC = [["sport", PARAMS.leagueOrSoccer]];
 
 export default async function handler(req, res) {
-  const { sport } = req.query;
-  const codes = sport === "SOCCER" ? SOCCER_LEAGUES : LEAGUES[sport] ? [sport] : null;
-  if (!codes) return res.status(400).json({ error: "Unknown sport.", teams: [] });
+  const q = guard(req, res, SPEC, { teams: [] });
+  if (!q) return;
+  const { sport } = q;
+  const codes = sport === "SOCCER" ? SOCCER_LEAGUES : [sport];
 
   const results = await Promise.allSettled(codes.map(getTeams));
   const teams  = results.flatMap(r => (r.status === "fulfilled" ? r.value : []));

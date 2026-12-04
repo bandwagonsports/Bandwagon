@@ -60,6 +60,14 @@ export function timeAgo(ts, now = Date.now()) {
   return `${Math.floor(min / 60)} hr ago`;
 }
 
+/** Shortest gap between two Refresh taps. Scores are cached 5 min and recaps 1 hr, so faster taps can't bring anything new. */
+export const REFRESH_MIN_MS = 30 * 1000;
+
+/** True when enough time has passed since the last refresh (`last` = its timestamp, or null for never). */
+export function refreshAllowed(last, now = Date.now(), minMs = REFRESH_MIN_MS) {
+  return last == null || !Number.isFinite(last) || now - last >= minMs || now < last;
+}
+
 const SOCCER = /^(FIFA|ENG\d|ESP1|GER1|ITA1|FRA1|USA1|MEX1)$/;
 
 /** W / L, and a tie shows as "D" (draw) in soccer, "T" elsewhere. */

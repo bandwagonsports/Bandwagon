@@ -10,6 +10,14 @@
  * Calls run sequentially to respect the free-tier rate limit.
  */
 import { validTeam, getTeamData } from "./_espn.js";
+import { guard, clientIp, PARAMS } from "./_guard.js";
+import { checkRecapRate, takeGeminiCall, budgetSpent } from "./_limits.js";
+
+// Exactly these params, in this order: /api/get-meat?teamId=21&sport=NFL
+export const SPEC = [["teamId", PARAMS.teamId], ["sport", PARAMS.league]];
+
+/** Thrown when today's Gemini budget is used up (see api/_limits.js). */
+class BudgetError extends Error {}
 
 // ── Model settings: change these in Vercel → Settings → Environment Variables, no code edit needed.
 //   GEMINI_MODEL           primary model (default gemini-2.5-flash-lite)
@@ -43,6 +51,8 @@ function generationConfigFor(model, cfg) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function requestModel(model, system, prompt, cfg, schema) {
+  // Every request to Google (retries and fallbacks too) counts against the daily budget
+  if (!(await takeGeminiCall())) throw new BudgetError("Gemini daily budget used up");
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
@@ -272,12 +282,28 @@ export function buildFacts(d, now = new Date()) {
   return { text: lines.join("\n"), hasGames: done.length > 0 };
 }
 
+const unavailable = res => {
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(502).json({ error: "Recap unavailable." });
+};
+
 export default async function handler(req, res) {
-  const { teamId, sport } = req.query;
+  // Per-visitor limit first, so even junk requests count. Recaps the CDN serves from cache never get here.
+  const rate = await checkRecapRate(clientIp(req));
+  if (!rate.ok) {
+    res.setHeader("Retry-After", String(rate.retryAfter));
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(429).json({ error: "Too many requests. Try again in a few minutes." });
+  }
+  const q = guard(req, res, SPEC);
+  if (!q) return;
+  const { teamId, sport } = q;
   if (!process.env.GEMINI_API_KEY) {
     res.setHeader("Cache-Control", "no-store");
     return res.status(500).json({ error: "GEMINI_API_KEY not set." });
   }
+  // Today's Gemini budget already used up: answer the same way as any recap failure (the app shows its fallback)
+  if (budgetSpent()) return unavailable(res);
 
   try {
     if (!(await validTeam(sport, teamId))) return res.status(400).json({ error: "Unknown team." });
@@ -323,7 +349,6 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.error("[get-meat]", err.message);
-    res.setHeader("Cache-Control", "no-store");
-    return res.status(502).json({ error: "Recap unavailable." });
+    return unavailable(res);
   }
 }

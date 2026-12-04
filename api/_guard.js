@@ -1,0 +1,99 @@
+/**
+ * api/_guard.js — strict checks on what a request may contain, shared by every route.
+ *
+ * Each route lists the exact query params it takes, in order, with a test for each value.
+ *  - Anything else (unknown params, repeats, empty or badly formed values) → 400, never cached.
+ *  - A valid request written differently from the app's own form (params swapped, %-encoded letters,
+ *    a stray "&") → 308 redirect to the one canonical URL, so the CDN keeps one cached copy per team
+ *    and odd spellings can't be used to skip the cache and run the function (and ESPN/Gemini) again.
+ *  - Only GET and HEAD are allowed.
+ * The app itself always asks for the canonical URL, so real users never see a 400 or a redirect.
+ */
+import { isLeague, TEAM_ID } from "./_espn.js";
+
+const MAX_QUERY = 200; // far longer than any real request
+
+/** Value tests for the params the routes use. */
+export const PARAMS = {
+  teamId: v => TEAM_ID.test(v),
+  league: v => isLeague(v),
+  leagueOrSoccer: v => v === "SOCCER" || isLeague(v),
+};
+
+function splitUrl(req) {
+  const url = String(req.url || "");
+  const i = url.indexOf("?");
+  return i < 0 ? { path: url, raw: null } : { path: url.slice(0, i), raw: url.slice(i + 1) };
+}
+
+/**
+ * Checks a request's query string against `spec`: an ordered list of [name, test].
+ * Returns { ok: true, params, canonical, redirect } or { ok: false, error }.
+ * `redirect` is true when the request is valid but not written in the canonical form.
+ */
+export function checkQuery(req, spec) {
+  const { raw } = splitUrl(req);
+  if (raw != null && raw.length > MAX_QUERY) return { ok: false, error: "Query too long." };
+
+  // The raw query string is what the CDN caches on, so read that. (req.query only as a fallback.)
+  let entries;
+  if (raw != null) {
+    try { entries = [...new URLSearchParams(raw)]; } catch { return { ok: false, error: "Bad query." }; }
+  } else {
+    entries = Object.entries(req.query || {}).flatMap(([k, v]) => (Array.isArray(v) ? v.map(x => [k, x]) : [[k, v]]));
+  }
+
+  const allowed = new Map(spec);
+  const params = {};
+  for (const [k, v] of entries) {
+    if (!allowed.has(k)) return { ok: false, error: `Unknown parameter "${k.slice(0, 30)}".` };
+    if (Object.hasOwn(params, k)) return { ok: false, error: `Repeated parameter "${k}".` };
+    if (typeof v !== "string" || !allowed.get(k)(v)) return { ok: false, error: `Invalid ${k}.` };
+    params[k] = v;
+  }
+  for (const [k] of spec) if (!Object.hasOwn(params, k)) return { ok: false, error: `Missing ${k}.` };
+
+  // Values passed their tests, so they're plain letters/digits and need no encoding
+  const canonical = spec.map(([k]) => `${k}=${params[k]}`).join("&");
+  // Only redirect when we can see the raw query (otherwise a missing req.url could loop forever)
+  // (A route with no params has no "?" at all in its canonical URL, so a bare "?" redirects too.)
+  const redirect = raw != null && (raw !== canonical || canonical === "");
+  return { ok: true, params, canonical, redirect };
+}
+
+/**
+ * Runs the method and query checks for a route. Returns the params when the request may go on;
+ * otherwise sends the 405/400/308 itself and returns null. `extra` is merged into 400 bodies
+ * (e.g. { roster: [] }) so every error keeps the shape the app already expects.
+ */
+export function guard(req, res, spec, extra = {}) {
+  if (req.method && req.method !== "GET" && req.method !== "HEAD") {
+    res.setHeader("Allow", "GET, HEAD");
+    res.setHeader("Cache-Control", "no-store");
+    res.status(405).json({ error: "Method not allowed.", ...extra });
+    return null;
+  }
+  const q = checkQuery(req, spec);
+  if (!q.ok) {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(400).json({ error: q.error, ...extra });
+    return null;
+  }
+  if (q.redirect) {
+    const { path } = splitUrl(req);
+    res.setHeader("Location", q.canonical ? `${path}?${q.canonical}` : path);
+    res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=86400"); // the redirect itself is cached
+    res.status(308).end();
+    return null;
+  }
+  return q.params;
+}
+
+/** The caller's IP. On Vercel these headers are set by Vercel itself, not the visitor. */
+export function clientIp(req) {
+  const h = req.headers || {};
+  const real = String(h["x-real-ip"] || "").trim();
+  if (real) return real;
+  const fwd = String(h["x-forwarded-for"] || "").split(",")[0].trim();
+  return fwd || "unknown";
+}

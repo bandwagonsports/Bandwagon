@@ -34,6 +34,12 @@ export const LEAGUES = {
 /** The club leagues shown together under "Soccer" when picking teams. */
 export const SOCCER_LEAGUES = ["ENG1", "ESP1", "GER1", "ITA1", "FRA1", "USA1", "MEX1", "ENG2", "ENG3", "ENG4"];
 
+/** True only for a league code in the list above. (Own keys only, so "constructor" or "__proto__" don't count.) */
+export const isLeague = code => typeof code === "string" && Object.hasOwn(LEAGUES, code);
+
+/** ESPN team IDs are plain numbers. */
+export const TEAM_ID = /^\d{1,7}$/;
+
 async function espnPath(leaguePath, path) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 8000);
@@ -77,7 +83,7 @@ const listCache = new Map();
 const LIST_TTL = 6 * 3600 * 1000;
 
 export async function getTeams(sport) {
-  if (!LEAGUES[sport]) throw new Error(`Unknown league ${sport}`);
+  if (!isLeague(sport)) throw new Error(`Unknown league ${sport}`);
   const hit = listCache.get(sport);
   if (hit && Date.now() - hit.at < LIST_TTL) return hit.teams;
   const d = await espn(sport, "/teams?limit=1000");
@@ -97,7 +103,7 @@ export async function getTeams(sport) {
  * Throws if ESPN's list can't be loaded, so callers answer "try again" instead of "unknown team".
  */
 export async function validTeam(sport, teamId) {
-  if (!LEAGUES[sport] || !/^\d{1,7}$/.test(String(teamId ?? ""))) return false;
+  if (!isLeague(sport) || !TEAM_ID.test(String(teamId ?? ""))) return false;
   const teams = await getTeams(sport);
   return teams.some(t => t.id === String(teamId));
 }

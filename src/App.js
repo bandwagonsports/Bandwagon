@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { C, CSS, HEAD_FONT } from "./theme";
 import { BADGES, TABS, groupOf } from "./data";
-import { dayKey } from "./utils";
+import { dayKey, refreshAllowed } from "./utils";
 import { loadSaved, saveState, clearSaved, EMPTY } from "./storage";
 import { Footer, Toast } from "./components/common";
 import { Header, BottomNav, UpdatedBar } from "./components/Chrome";
@@ -161,7 +161,11 @@ export default function Bandwagon() {
   const busy    = shown.some(x => scoresMap[x.key]?.loading) || (!!cur && !!mm?.loading && !!mm?.data);
   const updated = shown.length && shown.every(x => scoresMap[x.key]?.at) ? Math.min(...shown.map(x => scoresMap[x.key].at)) : null;
   const offline = !online || shown.some(x => scoresMap[x.key]?.offline);
-  function refresh() {
+  // Taps closer together than REFRESH_MIN_MS are ignored (coming back online always refreshes)
+  const lastRefresh = useRef(null);
+  function refresh(force = false) {
+    if (!force && !refreshAllowed(lastRefresh.current)) return;
+    lastRefresh.current = Date.now();
     shown.forEach(x => loadScores(x, true));
     if (cur) loadMeat(cur, true);
   }
@@ -170,7 +174,7 @@ export default function Bandwagon() {
   const wasOffline = useRef(false);
   useEffect(() => {
     if (!online) { wasOffline.current = true; return; }
-    if (wasOffline.current && screen === "app") { wasOffline.current = false; refresh(); }
+    if (wasOffline.current && screen === "app") { wasOffline.current = false; refresh(true); }
   }, [online]);
 
   // ── Streak
@@ -297,7 +301,7 @@ export default function Bandwagon() {
         </div>
       );
     }
-    const bar = <UpdatedBar at={updated} busy={busy} offline={offline} onRefresh={refresh} now={now} />;
+    const bar = <UpdatedBar at={updated} busy={busy} offline={offline} onRefresh={() => refresh()}now={now} />;
     if (isAll) {
       if (activeTab === "Home")     return <>{bar}<MyTeams teams={allTeams} scoresMap={scoresMap} onOpen={openTeamHome} onToast={setToast} now={now} /></>;
       if (activeTab === "Schedule") return <>{bar}<AllSchedule teams={allTeams} scoresMap={scoresMap} now={now} /></>;

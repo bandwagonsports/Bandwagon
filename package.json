@@ -15,7 +15,7 @@
   "scripts": {
     "dev": "vite",
     "start": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/check-build.mjs",
     "preview": "vite preview",
     "check:build": "node scripts/check-build.mjs",
     "test": "vitest run",

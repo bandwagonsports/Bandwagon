@@ -11,7 +11,8 @@ test("Vercel builds with Vite into build/ (set here, so main and this branch can
   assert.equal(vercel.framework, "vite");
   assert.equal(vercel.buildCommand, "npm run build");
   assert.equal(vercel.outputDirectory, "build");
-  assert.equal(pkg.scripts.build, "vite build");
+  // The build check runs inside the build itself, so Vercel's build fails if build/sw.js isn't filled in
+  assert.equal(pkg.scripts.build, "vite build && node scripts/check-build.mjs");
 });
 
 test("CSP: scripts only from this site, never inline", () => {

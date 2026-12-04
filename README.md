@@ -50,18 +50,18 @@ Set in Vercel → Settings → Environment Variables. `.env.example` lists the n
 
 ## Commands
 
-| Command               | What it does                                                                                              |
-| --------------------- | --------------------------------------------------------------------------------------------------------- |
-| `npm run lint`        | ESLint (React hooks rules and accessibility checks); fails on any warning.                                |
-| `npm run test:api`    | The older tests in `tests/*.test.mjs` (Node's built-in test runner, no network).                          |
-| `npm test`            | Vitest: screens in `src/**/*.test.jsx` and API handlers in `tests/handlers/` (fake ESPN/Gemini).          |
-| `npm run test:e2e`    | Playwright smoke test (`e2e/`): builds the site and clicks through it in Chrome, `/api` faked.            |
-| `npm run test:all`    | All three of the above. First time on a new computer: `npx playwright install chromium`.                  |
-| `npm run build`       | Production build into `build/` (Vite).                                                                    |
-| `npm run check:build` | After a build: fails on inline `<script>` tags (the CSP would block them) or a missing `sw.js`/`assets/`. |
-| `npm run preview`     | Serve the built `build/` folder locally (no `/api`).                                                      |
-| `npm run format`      | Reformat everything with Prettier. `npm run format:check` only checks.                                    |
-| `npm run dev`         | Vite dev server only (no `/api`; use `vercel dev` instead).                                               |
+| Command               | What it does                                                                                                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`        | ESLint (React hooks rules and accessibility checks); fails on any warning.                                                                                              |
+| `npm run test:api`    | The older tests in `tests/*.test.mjs` (Node's built-in test runner, no network).                                                                                        |
+| `npm test`            | Vitest: screens in `src/**/*.test.jsx` and API handlers in `tests/handlers/` (fake ESPN/Gemini).                                                                        |
+| `npm run test:e2e`    | Playwright smoke test (`e2e/`): builds the site and clicks through it in Chrome, `/api` faked.                                                                          |
+| `npm run test:all`    | All three of the above. First time on a new computer: `npx playwright install chromium`.                                                                                |
+| `npm run build`       | Production build into `build/` (Vite), then the build check below.                                                                                                      |
+| `npm run check:build` | After a build: fails on inline `<script>` tags (the CSP would block them), a missing `sw.js`/`assets/`, or a `sw.js` the build didn't fill in (`scripts/sw-build.mjs`). |
+| `npm run preview`     | Serve the built `build/` folder locally (no `/api`).                                                                                                                    |
+| `npm run format`      | Reformat everything with Prettier. `npm run format:check` only checks.                                                                                                  |
+| `npm run dev`         | Vite dev server only (no `/api`; use `vercel dev` instead).                                                                                                             |
 
 ## Deploying
 

@@ -1,9 +1,11 @@
 // Vite build settings (replaced Create React App). The API in api/ is built by Vercel separately.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { swBuildPlugin } from "./scripts/sw-build.mjs";
 
 export default defineConfig({
-  plugins: [react()],
+  // swBuildPlugin: fills in build/sw.js (offline helper) with this build's version and files
+  plugins: [react(), swBuildPlugin()],
   build: {
     // Same folder CRA used, so vercel.json and .gitignore stay the same
     outDir: "build",

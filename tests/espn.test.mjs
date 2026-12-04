@@ -7,10 +7,11 @@ import { parseEvent, recordFromGames, validTeam } from "../api/_espn.js";
 const TEAM = "21"; // Philadelphia Eagles
 
 // Builds an ESPN-shaped event. `me` and `opp` are partial competitor objects.
-function event({ id = "1", date = "2026-11-29T18:00Z", completed = true, state = "post", statusName = "STATUS_FINAL", me = {}, opp = {} } = {}) {
+function event({ id = "1", date = "2026-11-29T18:00Z", completed = true, state = "post", statusName = "STATUS_FINAL", seasonType, me = {}, opp = {} } = {}) {
   return {
     id,
     date,
+    seasonType,
     competitions: [{
       status: { type: { completed, state, name: statusName } },
       competitors: [
@@ -76,6 +77,13 @@ test("event without this team, or without competitions, is skipped", () => {
   assert.equal(parseEvent(event(), "999"), null);
   assert.equal(parseEvent({ id: "x", date: "2026-01-01" }, TEAM), null);
   assert.equal(parseEvent(null, TEAM), null);
+});
+
+test("tournament round is kept; regular season and missing stage give null", () => {
+  assert.equal(parseEvent(event({ seasonType: { name: "Round of 16" } }), TEAM).stage, "Round of 16");
+  assert.equal(parseEvent(event({ seasonType: { name: "Wild Card" } }), TEAM).stage, "Wild Card");
+  assert.equal(parseEvent(event({ seasonType: { name: "Regular Season" } }), TEAM).stage, null);
+  assert.equal(parseEvent(event(), TEAM).stage, null);
 });
 
 test("recordFromGames: soccer is wins-draws-losses, others wins-losses", () => {

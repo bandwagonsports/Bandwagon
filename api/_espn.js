@@ -64,8 +64,12 @@ export function parseEvent(ev, teamId) {
   }
 
   const oppName = opp.team?.displayName || opp.team?.name || "TBD";
+  // Round/stage, e.g. "Group Stage", "Round of 16", a playoff round. Ordinary regular-season games get null.
+  const stageName = ev.seasonType?.name || null;
+  const stage     = stageName && !/regular season/i.test(stageName) ? stageName : null;
   return {
     id:        ev.id,
+    stage,
     date:      ev.date || comp.date || null,
     homeAway:  me.homeAway || "home",
     opponent:  oppName,
@@ -116,6 +120,7 @@ export async function getTeamData(sport, teamId) {
   return {
     teamName: info?.team?.displayName || sched?.team?.displayName || null,
     season:   sched?.season?.displayName || null,   // e.g. "2026 FIFA World Cup", "2026-27 English Premier League"
+    tournament: sport === "FIFA",                   // short competitions: the recap gets every match, not just the last 3
     record,
     recordLabel,
     games,

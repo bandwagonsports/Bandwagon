@@ -157,6 +157,7 @@ const WRITER_RULES = `
 You are a casual sports explainer for fans who skip games. Use ONLY the facts you are given. Never invent player names, stats, injuries or events.
 Write in the third person about the team by name ("the Eagles beat the Cowboys"). Never use "we", "our" or "us".
 If the most recent game was more than 14 days ago, don't call it recent: say when it was (e.g. "back in July") or that the season/tournament is over.
+Rounds/stages in parentheses (e.g. "Round of 16") are facts: if a tournament is over, the last stage listed is how far the team got. Never guess a stage that isn't listed.
 You only know final scores, records, opponents, home/away and dates. So never describe how a game unfolded:
 no comebacks, leads, "final minutes", "clutch", quarters/periods/innings, or who played well. Never mention playoffs, standings or travel unless they're in the facts.
 Fill in:
@@ -178,7 +179,9 @@ Otherwise return verdict FIX and one entry per flagged line. In "corrected", rew
 
 // ── Cleanup helpers (a safety net in case a model still slips) ───────────────
 const TITLE_PREFIX = /^\s*(?:\*\*)?\s*(?:what you missed|water cooler|hot takes)\s*(?:\*\*)?\s*:\s*/i;
-export const cleanText = s => (typeof s === "string" ? s.replace(TITLE_PREFIX, "").trim() : "");
+// Field labels the fact checker sometimes copies back from its input, e.g. "DEFENSE (grade C+):", "WATER_COOLER_2:"
+const FIELD_PREFIX = /^\s*(?:\*\*)?\s*(?:OFFENSE|DEFENSE|COACHING|MOMENTUM|OVERALL|WHAT_YOU_MISSED|WATER_COOLER_\d)\s*(?:\(\s*grade\s*[A-F][+-]?\s*\))?\s*(?:\*\*)?\s*:\s*/;
+export const cleanText = s => (typeof s === "string" ? s.replace(FIELD_PREFIX, "").replace(TITLE_PREFIX, "").trim() : "");
 
 export function cleanPoints(list) {
   const seen = new Set();
@@ -239,16 +242,18 @@ function etDayNumber(date) {
 }
 
 export function buildFacts(d, now = new Date()) {
-  const done = (d.games || []).filter(g => g.completed && g.result).slice(-3);
+  // Tournaments get every match (so "how far did they get" and goal totals are knowable); leagues get the last 3
+  const done = (d.games || []).filter(g => g.completed && g.result).slice(d.tournament ? -8 : -3);
   const next = (d.games || []).find(g => !g.completed && !g.canceled);
   const result = r => (r === "W" ? "W" : r === "L" ? "L" : "D/T");
+  const stage = g => (g.stage ? ` (${g.stage})` : "");
   const daysAgo = done.length ? etDayNumber(now) - etDayNumber(done.at(-1).date) : null;
   const lines = [
     `Today: ${fmtDate(now.toISOString())}`,
     `Team: ${d.teamName}`,
     d.season ? `Season: ${d.season}` : null,
     d.record ? `${d.recordLabel || "Season record"}: ${d.record}` : null,
-    ...done.map(g => `${fmtDate(g.date)}: ${result(g.result)} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`),
+    ...done.map(g => `${fmtDate(g.date)}${stage(g)}: ${result(g.result)} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`),
     daysAgo != null ? `Most recent game was ${daysAgo} day${daysAgo === 1 ? "" : "s"} ago.` : null,
     next ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}` : "Next game: none scheduled",
   ].filter(Boolean);

@@ -47,6 +47,18 @@ test("buildFacts: World Cup record label and an old finished tournament", () => 
   assert.match(text, /^Next game: none scheduled$/m);
 });
 
+test("buildFacts: tournaments list every match with its round, so elimination stage is knowable", () => {
+  const rounds = ["Group Stage", "Group Stage", "Group Stage", "Round of 32", "Round of 16"];
+  const usa = {
+    teamName: "United States", tournament: true, record: "3-0-2", recordLabel: "World Cup results",
+    games: rounds.map((stage, i) => ({ date: `2026-0${i < 3 ? 6 : 7}-${10 + i}T20:00Z`, stage, completed: true, result: i === 2 || i === 4 ? "L" : "W", teamScore: 2, oppScore: 1, homeAway: "home", opponent: `Opp ${i}` })),
+  };
+  const { text } = buildFacts(usa, NOW);
+  assert.equal((text.match(/\(Group Stage\)/g) || []).length, 3); // all 5 matches, not just the last 3
+  assert.match(text, /^Jul 13, 2026 \(Round of 32\): W 2-1 vs Opp 3$/m);
+  assert.match(text, /^Jul 14, 2026 \(Round of 16\): L 2-1 vs Opp 4$/m);
+});
+
 test("buildFacts: draws are written as D/T and only the last 3 results are kept", () => {
   const d = { teamName: "X", games: [1, 2, 3, 4].map(i => ({ date: `2026-11-0${i}T12:00Z`, completed: true, result: i === 4 ? "T" : "W", teamScore: 1, oppScore: 1, homeAway: "home", opponent: `Opp ${i}` })) };
   const { text } = buildFacts(d, NOW);
@@ -90,6 +102,14 @@ test("cleanText strips leaked section titles", () => {
   assert.equal(cleanText(42), "");
 });
 
+test("cleanText strips field labels the fact checker copies back", () => {
+  assert.equal(cleanText("DEFENSE (grade C+): They're giving up points."), "They're giving up points.");
+  assert.equal(cleanText("OVERALL: Still 4-7."), "Still 4-7.");
+  assert.equal(cleanText("WATER_COOLER_2: Arizona is next."), "Arizona is next.");
+  assert.equal(cleanText("WHAT_YOU_MISSED: The Eagles won."), "The Eagles won.");
+  assert.equal(cleanText("Defense wins championships, they say."), "Defense wins championships, they say."); // normal sentence untouched
+});
+
 test("cleanPoints removes bullets, blanks and repeats", () => {
   assert.deepEqual(cleanPoints(["- Beat Dallas!", "* beat dallas!", "", "• Arizona next."]), ["Beat Dallas!", "Arizona next."]);
   assert.deepEqual(cleanPoints(null), []);
@@ -121,7 +141,7 @@ test("applyFixes: PASS keeps everything exactly", () => {
 test("applyFixes: FIX replaces only flagged lines and keeps grades", () => {
   const out = applyFixes({ verdict: "FIX", fixes: [
     { field: "WHAT_YOU_MISSED", problem: "comeback", corrected: "The Eagles edged Dallas 39-38." },
-    { field: "COACHING", problem: "final minutes", corrected: "Two straight wins for the staff." },
+    { field: "COACHING", problem: "final minutes", corrected: "COACHING (grade B): Two straight wins for the staff." },
     { field: "WATER_COOLER_3", problem: "no such line", corrected: "ghost" },
     { field: "WATER_COOLER_1", problem: "blank", corrected: "   " },
   ] }, recap);

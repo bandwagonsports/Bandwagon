@@ -232,8 +232,8 @@ function Footer() {
       <p>Recaps and hot takes are AI-generated and may contain errors.</p>
       <nav aria-label="Footer">
         <a href={`mailto:${CONTACT_EMAIL}`}>Contact</a>
-        <a href="#">Privacy</a>
-        <a href="#">Terms</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
       </nav>
     </footer>
   );
@@ -458,7 +458,7 @@ export default function Bandwagon() {
               <div style={{ marginBottom: 14 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                   <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>Next: <span aria-hidden="true">{nextBadge.emoji} </span>{nextBadge.label}</span>
-                  <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{streak}/{nextBadge.days}d</span>
+                  <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{streak} of {nextBadge.days} days</span>
                 </div>
                 <div style={{ height: 5, borderRadius: 3, background: C.bgDeep, overflow: "hidden" }}>
                   <div style={{ height: "100%", width: `${pct}%`, borderRadius: 3, background: C.gold, transition: "width .6s ease" }} />
@@ -479,7 +479,7 @@ export default function Bandwagon() {
                     </div>
                     {earned
                       ? <span style={{ fontSize: 12, color: C.gold, fontWeight: 700 }}><span aria-hidden="true">✓</span><span className="sr-only">Earned</span></span>
-                      : <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}><span aria-hidden="true">{b.days - streak}d</span><span className="sr-only">{b.days - streak} days to go</span></span>}
+                      : <span style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif" }}>{b.days - streak} more day{b.days - streak === 1 ? "" : "s"}</span>}
                   </li>
                 );
               })}

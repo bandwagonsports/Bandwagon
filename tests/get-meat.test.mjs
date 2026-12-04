@@ -25,7 +25,7 @@ test("buildFacts lists today, team, record, last 3 results, days since and next 
   assert.equal(hasGames, true);
   assert.match(text, /^Today: Dec 4, 2026$/m);
   assert.match(text, /^Team: Philadelphia Eagles$/m);
-  assert.match(text, /^This season: 4-7$/m);
+  assert.match(text, /^This season: 4-7 \(4 wins, 7 losses\)$/m);
   assert.match(text, /^Nov 29, 2026: W 39-38 at Dallas Cowboys$/m);
   assert.match(text, /^Nov 15, 2026: L 11-19 vs New York Giants$/m);
   assert.match(text, /^Most recent game was 5 days ago\.$/m);
@@ -42,7 +42,10 @@ test("buildFacts: World Cup record label and an old finished tournament", () => 
   };
   const { text } = buildFacts(usa, NOW);
   assert.match(text, /^Season: 2026 FIFA World Cup$/m);
-  assert.match(text, /^World Cup results: 2-0-3$/m);
+  assert.match(text, /^World Cup results: 2-0-3$/m); // not marked as a tournament here, so no W-D-L spelling
+  assert.match(buildFacts({ ...usa, tournament: true, record: "3-0-2" }, NOW).text, /^World Cup results: 3-0-2 \(3 wins, 0 draws, 2 losses\)$/m);
+  assert.match(buildFacts({ teamName: "B", record: "13-10-3", games: [] }, NOW).text, /^Season record: 13-10-3$/m); // NHL: left alone
+  assert.match(buildFacts({ teamName: "C", record: "1-1", games: [] }, NOW).text, /\(1 win, 1 loss\)/);
   assert.match(text, /^Most recent game was 150 days ago\.$/m);
   assert.match(text, /^Next game: none scheduled$/m);
 });

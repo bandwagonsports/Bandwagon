@@ -241,6 +241,17 @@ function etDayNumber(date) {
   return Date.UTC(y, m - 1, day) / 86400000;
 }
 
+// Spells a record out in words so the writer can't flip the order ("3-0-2" read as 3-2-0) or call 4-7 ".500".
+// Only for shapes we know for sure: W-L, and a World Cup W-D-L. (NHL's third number is OT losses, so it's left as is.)
+function spellRecord(record, tournament) {
+  const n = String(record).split("-").map(Number);
+  if (n.some(x => !Number.isInteger(x))) return "";
+  const p = (k, w) => `${k} ${w}${k === 1 ? "" : w === "loss" ? "es" : "s"}`;
+  if (n.length === 2) return ` (${p(n[0], "win")}, ${p(n[1], "loss")})`;
+  if (n.length === 3 && tournament) return ` (${p(n[0], "win")}, ${p(n[1], "draw")}, ${p(n[2], "loss")})`;
+  return "";
+}
+
 export function buildFacts(d, now = new Date()) {
   // Tournaments get every match (so "how far did they get" and goal totals are knowable); leagues get the last 3
   const done = (d.games || []).filter(g => g.completed && g.result).slice(d.tournament ? -8 : -3);
@@ -252,7 +263,7 @@ export function buildFacts(d, now = new Date()) {
     `Today: ${fmtDate(now.toISOString())}`,
     `Team: ${d.teamName}`,
     d.season ? `Season: ${d.season}` : null,
-    d.record ? `${d.recordLabel || "Season record"}: ${d.record}` : null,
+    d.record ? `${d.recordLabel || "Season record"}: ${d.record}${spellRecord(d.record, d.tournament)}` : null,
     ...done.map(g => `${fmtDate(g.date)}${stage(g)}: ${result(g.result)} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`),
     daysAgo != null ? `Most recent game was ${daysAgo} day${daysAgo === 1 ? "" : "s"} ago.` : null,
     next ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}` : "Next game: none scheduled",

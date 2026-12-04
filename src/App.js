@@ -17,11 +17,31 @@ import RosterTab from "./components/RosterTab";
 import WaterCoolerTab from "./components/WaterCoolerTab";
 
 const MEAT_FALLBACK = { whatYouMissed: "Recap is warming up. Try again in a minute.", hotTakes: null, waterCooler: "Nothing at the cooler yet. Check back shortly." };
+const MEAT_OFFLINE  = { whatYouMissed: "You're offline. The recap will load when you're back online.", hotTakes: null, waterCooler: "You're offline. Talking points will load when you're back online." };
 
+/**
+ * Fetch JSON. When there's no connection the service worker (public/sw.js) answers with the last
+ * saved copy and marks it, so this returns { data, offline: true, savedAt } in that case.
+ */
 async function getJSON(url, fresh) {
   const res = await fetch(url, fresh ? { cache: "no-cache" } : undefined);
   if (!res.ok) throw new Error("bad status");
-  return res.json();
+  const data = await res.json();
+  const offline = res.headers.get("X-Bandwagon-Offline") === "1";
+  const savedAt = offline ? Date.parse(res.headers.get("Date") || "") || null : null;
+  return { data, offline, savedAt };
+}
+
+/** true/false: is the device online? Updates when the connection drops or comes back. */
+function useOnline() {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, []);
+  return online;
 }
 
 /** Current time, updated every minute (for "Updated 3 min ago" and Today/Tomorrow labels). */
@@ -37,6 +57,7 @@ function useNow() {
 export default function Bandwagon() {
   const [saved] = useState(loadSaved);
   const now = useNow();
+  const online = useOnline();
 
   // ── Picks + onboarding
   const [screen,    setScreen]    = useState(saved.screen);
@@ -104,8 +125,8 @@ export default function Bandwagon() {
   const loadScores = useCallback(async (x, fresh = false) => {
     setScoresMap(m => ({ ...m, [x.key]: { ...m[x.key], loading: true } }));
     try {
-      const data = await getJSON(`/api/scores?teamId=${x.tid}&sport=${x.sp}`, fresh);
-      setScoresMap(m => ({ ...m, [x.key]: { data, error: false, loading: false, at: Date.now() } }));
+      const { data, offline, savedAt } = await getJSON(`/api/scores?teamId=${x.tid}&sport=${x.sp}`, fresh);
+      setScoresMap(m => ({ ...m, [x.key]: { data, error: false, loading: false, offline, at: offline ? savedAt : Date.now() } }));
     } catch {
       setScoresMap(m => ({ ...m, [x.key]: { ...m[x.key], error: true, loading: false, at: m[x.key]?.at } }));
     }
@@ -113,10 +134,13 @@ export default function Bandwagon() {
 
   const loadMeat = useCallback(async (x, fresh = false) => {
     setMeatMap(m => ({ ...m, [x.key]: { ...m[x.key], loading: true } }));
-    let data;
-    try { data = await getJSON(`/api/get-meat?teamId=${x.tid}&sport=${x.sp}`, fresh); }
-    catch { data = MEAT_FALLBACK; }
-    setMeatMap(m => ({ ...m, [x.key]: { data, loading: false } }));
+    let data, offline = false;
+    try { ({ data, offline } = await getJSON(`/api/get-meat?teamId=${x.tid}&sport=${x.sp}`, fresh)); }
+    catch { data = navigator.onLine === false ? MEAT_OFFLINE : MEAT_FALLBACK; offline = navigator.onLine === false; }
+    // Keep a recap already on screen rather than replacing it with a stand-in message
+    setMeatMap(m => ({ ...m, [x.key]: (data === MEAT_FALLBACK || data === MEAT_OFFLINE) && m[x.key]?.data && !m[x.key].fallback
+      ? { ...m[x.key], loading: false }
+      : { data, loading: false, offline, fallback: data === MEAT_FALLBACK || data === MEAT_OFFLINE } }));
   }, []);
 
   // Scores for every team (the My Teams overview needs them all; they're small and cached for 5 min)
@@ -135,10 +159,18 @@ export default function Bandwagon() {
   const shown   = isAll ? allTeams : cur ? [cur] : [];
   const busy    = shown.some(x => scoresMap[x.key]?.loading) || (!!cur && !!mm?.loading && !!mm?.data);
   const updated = shown.length && shown.every(x => scoresMap[x.key]?.at) ? Math.min(...shown.map(x => scoresMap[x.key].at)) : null;
+  const offline = !online || shown.some(x => scoresMap[x.key]?.offline);
   function refresh() {
     shown.forEach(x => loadScores(x, true));
     if (cur) loadMeat(cur, true);
   }
+
+  // Back online after showing saved data: fetch fresh copies of what's on screen
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (!online) { wasOffline.current = true; return; }
+    if (wasOffline.current && screen === "app") { wasOffline.current = false; refresh(); }
+  }, [online]);
 
   // ── Streak
   function checkIn() {
@@ -264,7 +296,7 @@ export default function Bandwagon() {
         </div>
       );
     }
-    const bar = <UpdatedBar at={updated} busy={busy} onRefresh={refresh} now={now} />;
+    const bar = <UpdatedBar at={updated} busy={busy} offline={offline} onRefresh={refresh} now={now} />;
     if (isAll) {
       if (activeTab === "Home")     return <>{bar}<MyTeams teams={allTeams} scoresMap={scoresMap} onOpen={openTeamHome} now={now} /></>;
       if (activeTab === "Schedule") return <>{bar}<AllSchedule teams={allTeams} scoresMap={scoresMap} now={now} /></>;

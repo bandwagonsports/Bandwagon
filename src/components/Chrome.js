@@ -1,6 +1,6 @@
 // App frame: header (streak, settings, team switcher), bottom tab bar, and the "Updated · Refresh" line.
 import { forwardRef, useEffect, useRef } from "react";
-import { Home, CalendarDays, Users, MessageCircle, Settings, RefreshCw, LayoutGrid, Plus } from "lucide-react";
+import { Home, CalendarDays, Users, MessageCircle, Settings, RefreshCw, LayoutGrid, Plus, WifiOff } from "lucide-react";
 import { C, GRAIN, BODY_FONT, readableOn } from "../theme";
 import { sportLabel } from "../data";
 import { timeAgo } from "../utils";
@@ -128,11 +128,18 @@ export function BottomNav({ tabs, active, onChange }) {
   );
 }
 
-/** "Updated 3 min ago · Scores via ESPN" + a Refresh button. */
-export function UpdatedBar({ at, busy, onRefresh, now }) {
+/** "Updated 3 min ago · Scores via ESPN" + a Refresh button. Offline: "Offline, showing last saved". */
+export function UpdatedBar({ at, busy, offline, onRefresh, now }) {
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12, fontFamily: BODY_FONT, fontSize: 11, color: C.dusty }}>
-      <span>{busy ? "Updating…" : at ? `Updated ${timeAgo(at, now)}` : "Loading…"} · Scores via ESPN</span>
+      {offline ? (
+        <span role="status" style={{ display: "flex", alignItems: "center", gap: 6, color: C.gold, fontWeight: 700 }}>
+          <WifiOff size={13} aria-hidden="true" />
+          Offline, showing last saved{at ? ` (${timeAgo(at, now)})` : ""}
+        </span>
+      ) : (
+        <span>{busy ? "Updating…" : at ? `Updated ${timeAgo(at, now)}` : "Loading…"} · Scores via ESPN</span>
+      )}
       <button className="text-btn" onClick={onRefresh} disabled={busy}
         style={{ display: "flex", alignItems: "center", gap: 5, color: busy ? C.dusty : C.cream, fontSize: 12, fontWeight: 600, padding: "6px 2px", cursor: busy ? "default" : "pointer" }}>
         <RefreshCw size={14} aria-hidden="true" className={busy ? "spin" : ""} />

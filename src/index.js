@@ -17,3 +17,10 @@ root.render(
     <App />
   </StrictMode>
 );
+
+// Offline support (public/sw.js). Only on the real site, so local test builds never get stuck on old files.
+if ("serviceWorker" in navigator && process.env.NODE_ENV === "production" && window.location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}

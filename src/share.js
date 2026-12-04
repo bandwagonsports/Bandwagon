@@ -11,6 +11,8 @@ const PLACEHOLDERS = new Set([
   "Check back after the next game.",
   "Recap is warming up. Try again in a minute.",
   "Nothing at the cooler yet. Check back shortly.",
+  "You're offline. The recap will load when you're back online.",
+  "You're offline. Talking points will load when you're back online.",
 ]);
 export const isShareable = s => !!String(s ?? "").trim() && !PLACEHOLDERS.has(String(s).trim());
 

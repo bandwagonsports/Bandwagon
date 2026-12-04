@@ -4,11 +4,13 @@ import { C, BODY_FONT } from "../theme";
 import { sportLabel } from "../data";
 import { friendlyDate, gameTime, scoreLine, matchup, seasonNote } from "../utils";
 import { TeamMark, Shimmer } from "./common";
+import WeeklyWrap from "./WeeklyWrap";
 
-export default function MyTeams({ teams, scoresMap, onOpen, now }) {
+export default function MyTeams({ teams, scoresMap, onOpen, onToast, now }) {
   return (
     <div>
       <h1 style={{ fontSize: 26, fontWeight: 900, letterSpacing: -0.5, color: C.cream, marginBottom: 12 }}>My Teams</h1>
+      <WeeklyWrap teams={teams} scoresMap={scoresMap} now={now} onToast={onToast} />
       <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 10 }}>
         {teams.map((x, i) => (
           <li key={x.key} className="ai" style={{ animationDelay: `${i * 0.05}s` }}>

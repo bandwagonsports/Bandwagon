@@ -11,6 +11,7 @@ import StreakDrawer from "./components/StreakDrawer";
 import SettingsSheet from "./components/SettingsSheet";
 import ManageTeamsSheet from "./components/ManageTeamsSheet";
 import MyTeams, { PickTeam } from "./components/MyTeams";
+import WeeklyWrap from "./components/WeeklyWrap";
 import TeamHome from "./components/TeamHome";
 import ScheduleTab, { AllSchedule } from "./components/ScheduleTab";
 import RosterTab from "./components/RosterTab";
@@ -298,7 +299,7 @@ export default function Bandwagon() {
     }
     const bar = <UpdatedBar at={updated} busy={busy} offline={offline} onRefresh={refresh} now={now} />;
     if (isAll) {
-      if (activeTab === "Home")     return <>{bar}<MyTeams teams={allTeams} scoresMap={scoresMap} onOpen={openTeamHome} now={now} /></>;
+      if (activeTab === "Home")     return <>{bar}<MyTeams teams={allTeams} scoresMap={scoresMap} onOpen={openTeamHome} onToast={setToast} now={now} /></>;
       if (activeTab === "Schedule") return <>{bar}<AllSchedule teams={allTeams} scoresMap={scoresMap} now={now} /></>;
       return <PickTeam teams={allTeams} what={activeTab === "Roster" ? "roster" : "hot takes and talking points"} onPick={pickTeam} />;
     }
@@ -308,6 +309,8 @@ export default function Bandwagon() {
         {bar}
         <TeamHome team={team} onToast={setToast} sport={sport} tc={tc} scores={scores} scoresLoading={scoresLoading} scoresError={scoresError}
           meat={meat} meatLoading={meatLoading} onSeeTakes={() => changeTab("Water Cooler")} now={now} />
+        {/* One team only: there's no "All" overview, so the Weekly Wrap goes here */}
+        {allTeams.length === 1 && <WeeklyWrap teams={allTeams} scoresMap={scoresMap} now={now} onToast={setToast} />}
       </>
     );
     if (activeTab === "Schedule") return (

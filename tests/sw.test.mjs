@@ -63,7 +63,13 @@ function load(net) {
     });
     return answer;
   }
-  return { request, stores };
+  /** Fire a lifecycle event ("install", "activate") and wait for its work to finish. */
+  async function lifecycle(type) {
+    let work;
+    listeners[type]({ waitUntil: p => (work = p) });
+    await work;
+  }
+  return { request, stores, lifecycle };
 }
 
 const json = (body, headers = {}) =>
@@ -133,6 +139,46 @@ test("pages: offline falls back to the saved home page, or a friendly offline pa
   await settle();
   online = false;
   assert.equal(await (await sw.request("/schedule", { mode: "navigate" })).text(), "<html>home</html>");
+});
+
+test("VERSION is v2 (the Vite build), and the cache names use it", () => {
+  assert.match(code, /const VERSION = "v2";/);
+});
+
+test("Vite's /assets/ files: saved copy first, so they load offline and aren't fetched twice", async () => {
+  let calls = 0,
+    online = true;
+  const sw = load(async () => {
+    calls++;
+    return online ? new Response("js code", { status: 200 }) : offline();
+  });
+  assert.equal(await (await sw.request("/assets/index-abc123.js")).text(), "js code");
+  await settle();
+  online = false;
+  assert.equal(await (await sw.request("/assets/index-abc123.js")).text(), "js code");
+  assert.equal(calls, 1); // second time came from the saved copy, not the network
+  assert.ok(sw.stores.has("bw-static-v2"));
+});
+
+test("old CRA /static/ paths are no longer treated as permanent files", async () => {
+  let calls = 0;
+  const sw = load(async () => {
+    calls++;
+    return new Response("x", { status: 200 });
+  });
+  await sw.request("/static/js/main.123.js");
+  await settle();
+  await sw.request("/static/js/main.123.js");
+  assert.equal(calls, 2); // network first every time, not cache first
+  assert.equal(sw.stores.has("bw-static-v2"), false);
+});
+
+test("activating v2 deletes every v1 cache, keeps v2 and other sites' caches", async () => {
+  const sw = load(async () => new Response("", { status: 200 }));
+  for (const name of ["bw-pages-v1", "bw-api-v1", "bw-static-v1", "bw-pages-v2", "someone-else"])
+    sw.stores.set(name, new Map());
+  await sw.lifecycle("activate");
+  assert.deepEqual([...sw.stores.keys()].sort(), ["bw-pages-v2", "someone-else"]);
 });
 
 test("leaves other sites and non-GET requests alone", async () => {

@@ -4,7 +4,9 @@ Bandwagon ([bandwagon.news](https://bandwagon.news)) helps casual fans catch up 
 scores, schedules and rosters from ESPN, plus a short AI recap ("What You Missed", Hot Takes and Water Cooler
 talking points) written by Google Gemini from the real results.
 
-- **Frontend:** React (Create React App) in `src/`, static files in `public/` (including the offline service worker `sw.js`).
+- **Frontend:** React, built with [Vite](https://vite.dev). Entry page `index.html` (project root) → `src/index.jsx`.
+  Files with JSX use `.jsx`. Static files in `public/` are copied as-is, including the offline service worker `sw.js`.
+  Build settings: `vite.config.mjs`; Vercel's build settings are in `vercel.json` (`framework`, `buildCommand`, `outputDirectory`).
 - **API:** Vercel serverless functions in `api/`. Files starting with `_` are shared helpers, not routes.
   - `/api/scores`, `/api/roster`, `/api/teams`: ESPN data (no key needed), cached at Vercel's CDN.
   - `/api/get-meat`: the AI recap (Gemini), cached 1 hour per team.
@@ -13,7 +15,7 @@ talking points) written by Google Gemini from the real results.
 
 ## Setup
 
-Requires **Node.js 26** (the version Vercel uses; pinned in `package.json` → `engines`).
+Requires **Node.js 24** (matches the Vercel project's setting; pinned in `package.json` → `engines` and in CI).
 
 ```
 npm ci
@@ -21,7 +23,8 @@ npm ci
 
 ## Running locally
 
-The React dev server alone has no `/api` routes. To run the app **and** the API together, use the Vercel CLI:
+The Vite dev server alone (`npm run dev`) has no `/api` routes. To run the app **and** the API together, use the
+Vercel CLI (it starts Vite for you):
 
 ```
 npm install -g vercel
@@ -47,18 +50,21 @@ Set in Vercel → Settings → Environment Variables. `.env.example` lists the n
 
 ## Commands
 
-| Command            | What it does                                                                   |
-| ------------------ | ------------------------------------------------------------------------------ |
-| `npm run lint`     | ESLint (React hooks rules and accessibility checks); fails on any warning.     |
-| `npm run test:api` | All tests in `tests/` (Node's built-in test runner, no network).               |
-| `npm run build`    | Production build into `build/`. Use `CI=true` to fail on warnings, as CI does. |
-| `npm run format`   | Reformat everything with Prettier. `npm run format:check` only checks.         |
-| `npm start`        | React dev server only (no `/api`; use `vercel dev` instead).                   |
+| Command               | What it does                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `npm run lint`        | ESLint (React hooks rules and accessibility checks); fails on any warning.                                |
+| `npm run test:api`    | All tests in `tests/` (Node's built-in test runner, no network).                                          |
+| `npm run build`       | Production build into `build/` (Vite).                                                                    |
+| `npm run check:build` | After a build: fails on inline `<script>` tags (the CSP would block them) or a missing `sw.js`/`assets/`. |
+| `npm run preview`     | Serve the built `build/` folder locally (no `/api`).                                                      |
+| `npm run format`      | Reformat everything with Prettier. `npm run format:check` only checks.                                    |
+| `npm run dev`         | Vite dev server only (no `/api`; use `vercel dev` instead).                                               |
 
 ## Deploying
 
 1. Commit and push to GitHub (`main`).
-2. GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, lint, tests and a `CI=true` build.
+2. GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, lint, tests, the build and the build check.
+   Other branches get the same check plus their own Vercel preview address, for testing before merging.
 3. Vercel builds and deploys the push automatically (about 1–2 minutes), then it's live on bandwagon.news.
 4. Check the live site, and visit `/api/check` after deploys that touch ESPN code (`badCount` should be 0).
 

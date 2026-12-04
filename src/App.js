@@ -701,11 +701,12 @@ export default function Bandwagon() {
                 {/* Record banner */}
                 <div className="card ai" style={{ marginBottom: 14, padding: "14px 16px", border: `1px solid ${C.dusty}22`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: C.dusty, fontFamily: "'Barlow',sans-serif", letterSpacing: .5, marginBottom: 4 }}>THIS SEASON</div>
+                    {/* Label says what the record covers ("THIS SEASON", "WORLD CUP RESULTS") */}
+                    <div style={{ fontSize: 11, fontWeight: 700, color: C.dusty, fontFamily: "'Barlow',sans-serif", letterSpacing: .5, marginBottom: 4 }}>{(scores?.recordLabel || "This season").toUpperCase()}</div>
                     {scoresLoading ? <Shimmer lines={1} /> : (
                       <>
-                        <div style={{ fontSize: 32, fontWeight: 900, color: C.cream, letterSpacing: -1 }}>
-                          {scores?.record || "—"}
+                        <div style={{ fontSize: scores?.record ? 32 : 20, fontWeight: 900, color: C.cream, letterSpacing: scores?.record ? -1 : 0 }}>
+                          {scores?.record || (scoresError ? "—" : "No results yet")}
                         </div>
                         {scores?.lastGame && (
                           <div style={{ fontSize: 11, color: C.dusty, fontFamily: "'Barlow',sans-serif", marginTop: 2 }}>Last: {scoreLine(scores.lastGame)}</div>

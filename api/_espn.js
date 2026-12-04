@@ -40,7 +40,8 @@ function num(s) {
   return Number.isFinite(n) ? n : null;
 }
 
-function parseEvent(ev, teamId) {
+/** Turns one ESPN schedule event into a simple game object from this team's point of view. */
+export function parseEvent(ev, teamId) {
   const comp = ev?.competitions?.[0];
   if (!comp) return null;
   const list = comp.competitors || [];
@@ -74,6 +75,21 @@ function parseEvent(ev, teamId) {
   };
 }
 
+/**
+ * Counts results from completed games. Soccer uses wins-draws-losses ("2-0-3");
+ * other sports use wins-losses ("10-4"), plus ties only if there are any.
+ * Returns null when there are no completed games.
+ */
+export function recordFromGames(games, { soccer = false } = {}) {
+  const done = (games || []).filter(g => g.completed && g.result);
+  if (!done.length) return null;
+  const w = done.filter(g => g.result === "W").length;
+  const l = done.filter(g => g.result === "L").length;
+  const t = done.filter(g => g.result === "T").length;
+  if (soccer) return `${w}-${t}-${l}`;
+  return t ? `${w}-${l}-${t}` : `${w}-${l}`;
+}
+
 /** Schedule + record for one team. */
 export async function getTeamData(sport, teamId) {
   const id = String(teamId);
@@ -87,19 +103,21 @@ export async function getTeamData(sport, teamId) {
     .filter(g => g && g.date)
     .sort((a, b) => new Date(a.date) - new Date(b.date));
 
-  let record = info?.team?.record?.items?.[0]?.summary || sched?.team?.recordSummary || null;
-  if (!record) {
-    const done = games.filter(g => g.completed && g.result);
-    if (done.length) {
-      const w = done.filter(g => g.result === "W").length;
-      const l = done.filter(g => g.result === "L").length;
-      record = `${w}-${l}`;
-    }
+  let record, recordLabel;
+  if (sport === "FIFA") {
+    // ESPN's own World Cup "record" only covers the group stage, so count every match we actually have
+    record      = recordFromGames(games, { soccer: true });
+    recordLabel = "World Cup results";
+  } else {
+    record      = info?.team?.record?.items?.[0]?.summary || sched?.team?.recordSummary || recordFromGames(games);
+    recordLabel = "This season";
   }
 
   return {
     teamName: info?.team?.displayName || sched?.team?.displayName || null,
+    season:   sched?.season?.displayName || null,   // e.g. "2026 FIFA World Cup", "2026-27 English Premier League"
     record,
+    recordLabel,
     games,
   };
 }

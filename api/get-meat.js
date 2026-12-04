@@ -58,6 +58,20 @@ async function requestModel(model, system, prompt, cfg, schema) {
   });
 }
 
+/**
+ * Pulls the JSON answer out of a Gemini generateContent response. Skips "thought" parts,
+ * tolerates ```json fences, and throws a clear error for empty or unreadable answers.
+ */
+export function parseModelJson(data, model = "Gemini") {
+  const text = (data?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
+  if (!text) throw new Error(`Gemini ${model} returned empty text`);
+  try {
+    return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  } catch {
+    throw new Error(`Gemini ${model} returned unreadable JSON`);
+  }
+}
+
 // Asks Gemini for an answer in the given JSON shape and returns it as an object.
 async function callGemini(system, prompt, cfg, schema) {
   const models = [PRIMARY_MODEL];
@@ -76,15 +90,7 @@ async function callGemini(system, prompt, cfg, schema) {
       continue;
     }
     if (!res.ok) throw new Error(`Gemini ${model} error: ${res.status}`);
-    const data = await res.json();
-    // Skip any "thought" parts so only the real answer is used
-    const text = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
-    if (!text) throw new Error(`Gemini ${model} returned empty text`);
-    try {
-      return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
-    } catch {
-      throw new Error(`Gemini ${model} returned unreadable JSON`);
-    }
+    return parseModelJson(await res.json(), model);
   }
   throw new Error(`Gemini rate limited on all models (${models.join(", ")}): ${lastStatus}`);
 }
@@ -149,6 +155,8 @@ const CHECK_SCHEMA = {
 
 const WRITER_RULES = `
 You are a casual sports explainer for fans who skip games. Use ONLY the facts you are given. Never invent player names, stats, injuries or events.
+Write in the third person about the team by name ("the Eagles beat the Cowboys"). Never use "we", "our" or "us".
+If the most recent game was more than 14 days ago, don't call it recent: say when it was (e.g. "back in July") or that the season/tournament is over.
 You only know final scores, records, opponents, home/away and dates. So never describe how a game unfolded:
 no comebacks, leads, "final minutes", "clutch", quarters/periods/innings, or who played well. Never mention playoffs, standings or travel unless they're in the facts.
 Fill in:
@@ -170,16 +178,16 @@ Otherwise return verdict FIX and one entry per flagged line. In "corrected", rew
 
 // ── Cleanup helpers (a safety net in case a model still slips) ───────────────
 const TITLE_PREFIX = /^\s*(?:\*\*)?\s*(?:what you missed|water cooler|hot takes)\s*(?:\*\*)?\s*:\s*/i;
-const cleanText = s => (typeof s === "string" ? s.replace(TITLE_PREFIX, "").trim() : "");
+export const cleanText = s => (typeof s === "string" ? s.replace(TITLE_PREFIX, "").trim() : "");
 
-function cleanPoints(list) {
+export function cleanPoints(list) {
   const seen = new Set();
   return (Array.isArray(list) ? list : [])
     .map(p => cleanText(p).replace(/^\s*[-*•]\s*/, "").trim())
     .filter(p => p && !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase()));
 }
 
-function cleanTakes(list) {
+export function cleanTakes(list) {
   const byLabel = new Map();
   (Array.isArray(list) ? list : []).forEach(t => {
     const label  = String(t?.label || "").trim().toUpperCase();
@@ -193,7 +201,7 @@ function cleanTakes(list) {
 }
 
 // Applies the checker's line-by-line fixes. A PASS (or anything unusable) keeps the original writing untouched.
-function applyFixes(checked, recap) {
+export function applyFixes(checked, recap) {
   let { missed, points, hotTakes } = recap;
   if (checked?.verdict !== "FIX" || !Array.isArray(checked.fixes)) return recap;
   points = [...points];
@@ -215,18 +223,34 @@ function applyFixes(checked, recap) {
   return { missed, points: cleanPoints(points), hotTakes };
 }
 
-function fmtDate(iso) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+export function fmtDate(iso) {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
 }
 
-function buildFacts(d) {
-  const done = d.games.filter(g => g.completed && g.result).slice(-3);
-  const next = d.games.find(g => !g.completed && !g.canceled);
+/**
+ * Turns ESPN data into a short plain-text fact sheet: the ONLY thing Gemini sees.
+ * Includes today's date and how long ago the last game was, so old games (offseason,
+ * a finished tournament) aren't described as "recent". `now` is a parameter for testing.
+ */
+// Calendar day number in US Eastern time, so "days ago" counts dates, not 24-hour periods.
+function etDayNumber(date) {
+  const [m, day, y] = new Date(date).toLocaleDateString("en-US", { timeZone: "America/New_York" }).split("/").map(Number);
+  return Date.UTC(y, m - 1, day) / 86400000;
+}
+
+export function buildFacts(d, now = new Date()) {
+  const done = (d.games || []).filter(g => g.completed && g.result).slice(-3);
+  const next = (d.games || []).find(g => !g.completed && !g.canceled);
+  const result = r => (r === "W" ? "W" : r === "L" ? "L" : "D/T");
+  const daysAgo = done.length ? etDayNumber(now) - etDayNumber(done.at(-1).date) : null;
   const lines = [
+    `Today: ${fmtDate(now.toISOString())}`,
     `Team: ${d.teamName}`,
-    d.record ? `Season record: ${d.record}` : null,
-    ...done.map(g => `${fmtDate(g.date)}: ${g.result} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`),
-    next ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}` : null,
+    d.season ? `Season: ${d.season}` : null,
+    d.record ? `${d.recordLabel || "Season record"}: ${d.record}` : null,
+    ...done.map(g => `${fmtDate(g.date)}: ${result(g.result)} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`),
+    daysAgo != null ? `Most recent game was ${daysAgo} day${daysAgo === 1 ? "" : "s"} ago.` : null,
+    next ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}` : "Next game: none scheduled",
   ].filter(Boolean);
   return { text: lines.join("\n"), hasGames: done.length > 0 };
 }

@@ -14,7 +14,7 @@ const { loadSaved, saveState, migrateV1, clearSaved } = await import("../src/sto
 
 test("Clear my data removes saved picks and offline score copies, but keeps the app's own files", async () => {
   store.set("bandwagon_v1", "{}");
-  const caches = new Set(["bw-api-v1", "bw-pages-v1", "bw-static-v1", "someone-else"]);
+  const caches = new Set(["bw-api-v1", "bw-api-v3", "bw-pages-v1", "bw-static-v1", "someone-else"]);
   globalThis.caches = { keys: async () => [...caches], delete: async k => caches.delete(k) };
   await clearSaved();
   delete globalThis.caches;

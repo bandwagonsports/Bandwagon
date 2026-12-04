@@ -189,6 +189,8 @@ export default async function handler(req, res) {
         players: [...groups.get(pos)].sort((a, b) => rankOf(a) - rankOf(b)),
       }));
     res.setHeader("Cache-Control", roster.length ? "s-maxage=86400, stale-while-revalidate=3600" : "s-maxage=300");
+    // An empty roster is usually ESPN having a bad moment: don't let it replace a saved full one offline
+    if (!roster.length) res.setHeader("X-Bandwagon-Partial", "1");
     return res.status(200).json({ roster });
   } catch (err) {
     console.error("[roster]", err.message);

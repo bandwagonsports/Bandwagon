@@ -18,8 +18,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:build": "node scripts/check-build.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:api": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs",
-    "lint": "eslint --max-warnings 0 --ext .js,.jsx,.mjs src api tests scripts public/sw.js vite.config.mjs",
+    "test:e2e": "playwright test",
+    "test:all": "npm run test:api && npm test && npm run test:e2e",
+    "lint": "eslint --max-warnings 0 --ext .js,.jsx,.mjs src api tests e2e scripts public/sw.js vite.config.mjs vitest.config.mjs playwright.config.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -44,7 +48,11 @@
         "files": [
           "api/**/*.js",
           "tests/**/*.mjs",
+          "tests/**/*.js",
+          "e2e/**/*.js",
           "vite.config.mjs",
+          "vitest.config.mjs",
+          "playwright.config.mjs",
           "scripts/**/*.mjs"
         ],
         "env": {
@@ -67,12 +75,19 @@
     ]
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
     "@vitejs/plugin-react": "6.3.1",
     "eslint": "8.57.1",
     "eslint-config-react-app": "7.0.1",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react-hooks": "4.6.2",
+    "jsdom": "31.0.1",
     "prettier": "3.10.2",
-    "vite": "8.4.1"
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
   }
 }

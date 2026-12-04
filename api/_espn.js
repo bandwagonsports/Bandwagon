@@ -123,7 +123,8 @@ function num(s) {
 export function parseEvent(ev, teamId, { seasonName } = {}) {
   const comp = ev?.competitions?.[0];
   if (!comp) return null;
-  const list = comp.competitors || [];
+  // A list of objects, or nothing: one oddly shaped event is skipped instead of failing the whole schedule
+  const list = Array.isArray(comp.competitors) ? comp.competitors.filter(c => c && typeof c === "object") : [];
   const me = list.find(c => String(c.team?.id ?? c.id) === teamId);
   const opp = list.find(c => c !== me);
   if (!me || !opp) return null;

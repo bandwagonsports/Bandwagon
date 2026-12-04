@@ -1,0 +1,115 @@
+// Settings → "Clear my data": confirm step, then everything saved on the device is gone.
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { installFakeApi, seedSaved, savedState, pick, freshApp } from "../test/fakeApi";
+import { dayKey } from "../utils";
+
+let App, caches;
+beforeEach(async () => {
+  installFakeApi();
+  // The service worker's caches: offline copies of API answers (bw-api-*) and the app's own files
+  const names = ["bw-api-v3", "bw-api-old", "bw-static-v3"];
+  caches = { keys: vi.fn(async () => names), delete: vi.fn(async () => true) };
+  vi.stubGlobal("caches", caches);
+  App = await freshApp();
+});
+
+function seedFull() {
+  seedSaved({
+    groups: ["NFL", "NBA"],
+    picks: [pick("NFL", "21"), pick("NBA", "2")],
+    streak: 5,
+    lastCheckIn: dayKey(new Date()),
+  });
+}
+
+async function openSettings(user) {
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  return screen.getByRole("dialog", { name: "Settings" });
+}
+
+describe("Clear my data", () => {
+  it("asks first, and Cancel keeps everything", async () => {
+    seedFull();
+    const user = userEvent.setup();
+    render(<App />);
+    await openSettings(user);
+    await user.click(screen.getByRole("button", { name: "Clear my data" }));
+    expect(screen.getByText(/This can't be undone/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Clear my data" })).toHaveFocus();
+    expect(savedState().picks).toHaveLength(2);
+    expect(savedState().streak).toBe(5);
+    expect(caches.delete).not.toHaveBeenCalled();
+  });
+
+  it("Yes, clear it: wipes picks, streak and offline copies, and starts over", async () => {
+    seedFull();
+    const user = userEvent.setup();
+    render(<App />);
+    expect(screen.getByRole("button", { name: /^Streak: 5 days, checked in today/ })).toBeInTheDocument();
+    await openSettings(user);
+    await user.click(screen.getByRole("button", { name: "Clear my data" }));
+    await user.click(screen.getByRole("button", { name: "Yes, clear it" }));
+
+    // Back to the first screen with nothing selected
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /pick your\s*sports/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^NFL/ })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /^NBA/ })).toHaveAttribute("aria-pressed", "false");
+
+    // Nothing left in localStorage, not even an empty record
+    expect(localStorage.getItem("bandwagon_v1")).toBeNull();
+    // Only the API copies are deleted; the app's own files stay so it still opens offline
+    await waitFor(() => expect(caches.delete).toHaveBeenCalledTimes(2));
+    expect(caches.delete).toHaveBeenCalledWith("bw-api-v3");
+    expect(caches.delete).toHaveBeenCalledWith("bw-api-old");
+    expect(caches.delete).not.toHaveBeenCalledWith("bw-static-v3");
+  });
+
+  it("after clearing, a new setup starts from a zero streak and no old teams", async () => {
+    seedFull();
+    const user = userEvent.setup();
+    render(<App />);
+    await openSettings(user);
+    await user.click(screen.getByRole("button", { name: "Clear my data" }));
+    await user.click(screen.getByRole("button", { name: "Yes, clear it" }));
+
+    await user.click(screen.getByRole("button", { name: /^NBA/ }));
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    // The Celtics were picked before clearing: not any more
+    expect(await screen.findByRole("button", { name: /^Boston Celtics/ })).toHaveAttribute("aria-pressed", "false");
+    await user.click(screen.getByRole("button", { name: /^Los Angeles Lakers/ }));
+    await user.click(screen.getByRole("button", { name: "Let's Go!" }));
+    expect(screen.getByRole("button", { name: /^Streak: 0 days, tap to check in/ })).toBeInTheDocument();
+    expect(savedState()).toMatchObject({ groups: ["NBA"], streak: 0, lastCheckIn: null });
+    expect(savedState().picks.map(p => p.name)).toEqual(["Lakers"]);
+  });
+
+  it("still works when the browser has no Cache Storage", async () => {
+    vi.stubGlobal("caches", undefined);
+    seedFull();
+    const user = userEvent.setup();
+    render(<App />);
+    await openSettings(user);
+    await user.click(screen.getByRole("button", { name: "Clear my data" }));
+    await user.click(screen.getByRole("button", { name: "Yes, clear it" }));
+    expect(screen.getByRole("heading", { name: /pick your\s*sports/i })).toBeInTheDocument();
+    expect(localStorage.getItem("bandwagon_v1")).toBeNull();
+  });
+
+  it("Escape closes Settings without clearing anything", async () => {
+    seedFull();
+    const user = userEvent.setup();
+    render(<App />);
+    await openSettings(user);
+    await user.click(screen.getByRole("button", { name: "Clear my data" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(savedState().picks).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
+  });
+});

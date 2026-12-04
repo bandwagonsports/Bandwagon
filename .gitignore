@@ -2,6 +2,10 @@
 node_modules/
 build/
 
+# Playwright's results and reports (made fresh on every run)
+test-results/
+playwright-report/
+
 # Secret settings: never upload
 .env
 .env.*

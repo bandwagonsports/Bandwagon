@@ -86,7 +86,7 @@ input::placeholder{color:${C.dusty};opacity:.8}
 .trow::after{content:'';position:absolute;inset:0;background:${GRAIN};pointer-events:none}
 .cal-cell{width:100%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;cursor:pointer;padding:0}
 .icon-btn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:18px;border:1px solid ${C.dusty}44;background:${C.bgCard};color:${C.cream};cursor:pointer;flex-shrink:0}
-.av-btn{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:none;cursor:pointer;flex-shrink:0;width:62px;padding:2px 0}
+.av-btn{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:none;cursor:pointer;flex-shrink:0;width:62px;padding:2px 0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x}
 .av{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;font-size:12px;font-weight:900;font-family:${HEAD_FONT};transition:box-shadow .2s}
 .av-label{font-size:12px;font-weight:700;font-family:${BODY_FONT};max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;display:flex;background:${C.bgDeep};border-top:1px solid ${C.dusty}22;z-index:30;padding-bottom:env(safe-area-inset-bottom)}

@@ -6,11 +6,24 @@ import { C, BODY_FONT, HEAD_FONT } from "../theme";
 import { GROUPS, LEAGUE_LABELS } from "../data";
 import { TeamMark } from "./common";
 
-export function SportsScreen({ groups, onToggle, onContinue }) {
+/** "Done" in the top corner: back to the app with the teams picked so far. Hidden on first run (onDone not passed). */
+function DoneButton({ onDone }) {
+  if (!onDone) return null;
+  return (
+    <button onClick={onDone} style={{ marginLeft: "auto", background: C.gold, border: "none", color: C.midnight, borderRadius: 10, padding: "7px 15px", cursor: "pointer", fontFamily: HEAD_FONT, fontSize: 14, fontWeight: 800 }}>
+      Done
+    </button>
+  );
+}
+
+export function SportsScreen({ groups, onToggle, onContinue, onDone }) {
   const n = groups.length;
   return (
     <main style={{ padding: "60px 22px 40px", flex: 1, display: "flex", flexDirection: "column" }}>
-      <span className="pill" style={{ background: C.gold, color: C.midnight, marginBottom: 14, display: "inline-block", alignSelf: "flex-start" }}>BANDWAGON</span>
+      <div style={{ display: "flex", alignItems: "center", marginBottom: 14 }}>
+        <span className="pill" style={{ background: C.gold, color: C.midnight }}>BANDWAGON</span>
+        <DoneButton onDone={onDone} />
+      </div>
       <h1 style={{ fontSize: 40, fontWeight: 900, letterSpacing: -1, lineHeight: 1, marginBottom: 10, color: C.cream }}>Pick your<br/>sports.</h1>
       <p style={{ fontSize: 14, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 28 }}>We will keep you in the loop — no stats required.</p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: 1, alignContent: "start" }}>
@@ -60,7 +73,7 @@ function useTeamList(groupId) {
   return { ...state, retry: () => setAttempt(a => a + 1) };
 }
 
-export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, onDone }) {
+export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, onDone, canFinishEarly }) {
   const group = GROUPS.find(g => g.id === groups[step]);
   const last = step >= groups.length - 1;
   const [query, setQuery] = useState("");
@@ -88,6 +101,7 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
         <button onClick={onBack} style={{ background: C.bgCard, border: `1px solid ${C.dusty}44`, color: C.cream, borderRadius: 10, padding: "7px 13px", cursor: "pointer", fontFamily: BODY_FONT, fontSize: 13 }}>Back</button>
         <span className="pill" style={{ background: C.bgCard, color: C.dusty, border: `1px solid ${C.dusty}33` }}><span className="sr-only">Sport </span>{step + 1} <span aria-hidden="true">/</span><span className="sr-only">of</span> {groups.length}</span>
+        {canFinishEarly && !last && <DoneButton onDone={onDone} />}
       </div>
       <h1 style={{ fontSize: 34, fontWeight: 900, letterSpacing: -1, marginBottom: 4, color: C.cream }}><span aria-hidden="true">{group.emoji} </span>{group.label}</h1>
       <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 14 }} aria-live="polite">

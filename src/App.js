@@ -1,7 +1,7 @@
 // Bandwagon: app state, data loading, and which screen to show. The pieces live in src/components.
 import { useState, useEffect, useRef, useCallback } from "react";
 import { C, CSS, HEAD_FONT } from "./theme";
-import { BADGES, TABS, GROUPS, groupOf } from "./data";
+import { BADGES, TABS, groupOf } from "./data";
 import { dayKey } from "./utils";
 import { loadSaved, saveState, clearSaved, EMPTY } from "./storage";
 import { Footer, Toast } from "./components/common";
@@ -9,6 +9,7 @@ import { Header, BottomNav, UpdatedBar } from "./components/Chrome";
 import { SportsScreen, TeamsScreen } from "./components/Onboarding";
 import StreakDrawer from "./components/StreakDrawer";
 import SettingsSheet from "./components/SettingsSheet";
+import ManageTeamsSheet from "./components/ManageTeamsSheet";
 import MyTeams, { PickTeam } from "./components/MyTeams";
 import TeamHome from "./components/TeamHome";
 import ScheduleTab, { AllSchedule } from "./components/ScheduleTab";
@@ -58,8 +59,11 @@ export default function Bandwagon() {
   const [scoresMap, setScoresMap] = useState({});
   const [meatMap,   setMeatMap]   = useState({});
 
-  const streakBtnRef   = useRef(null);
-  const settingsBtnRef = useRef(null);
+  const [manage,       setManage]       = useState(null);   // { key } while the "Your teams" panel is open
+
+  const streakBtnRef    = useRef(null);
+  const settingsBtnRef  = useRef(null);
+  const manageReturnRef = useRef(null); // where focus goes when the "Your teams" panel closes
 
   // ── Persist picks + streak
   useEffect(() => {
@@ -74,11 +78,10 @@ export default function Bandwagon() {
   }, [toast]);
 
   // ── Which teams, and which one is showing
-  // Grouped by sport in the order of the sports screen (a stable sort keeps pick order within a sport)
-  const groupRank = p => GROUPS.findIndex(g => g.id === groupOf(p.sport));
-  const allTeams = [...picks]
-    .sort((a, b) => groupRank(a) - groupRank(b))
-    .map(p => ({ sp: p.sport, tid: p.id, t: p, key: `${p.sport}:${p.id}` }));
+  // In the user's own order (new picks go at the end; "Your teams" panel reorders them)
+  const allTeams = picks.map(p => ({ sp: p.sport, tid: p.id, t: p, key: `${p.sport}:${p.id}` }));
+  // "Done" on the sports/team screens appears once a team in a chosen sport is already picked
+  const canFinish = picks.some(p => groups.includes(groupOf(p.sport)));
   const multi  = allTeams.length > 1;
   const valid  = activeKey === "all" ? multi : allTeams.some(x => x.key === activeKey);
   const curKey = valid ? activeKey : multi ? "all" : allTeams[0]?.key || null;
@@ -191,8 +194,38 @@ export default function Bandwagon() {
   }
   function editTeams() {
     setSettingsOpen(false);
+    setManage(null);
     setSportStep(0);
     setScreen("sports");
+  }
+  // "+ Add" in the team bar: straight to the team lists (Back there goes to the sports screen)
+  function addTeams() {
+    setSettingsOpen(false);
+    setStreakOpen(false);
+    setManage(null);
+    setSportStep(0);
+    setScreen(groups.length ? "teams" : "sports");
+  }
+  // "Your teams" panel: hold a team circle, or open it from Settings
+  function openManage(key, el) {
+    manageReturnRef.current = el || null;
+    setStreakOpen(false);
+    setSettingsOpen(false);
+    setManage({ key });
+  }
+  function moveTeam(key, dir) {
+    setPicks(p => {
+      const i = p.findIndex(x => `${x.sport}:${x.id}` === key);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= p.length) return p;
+      const next = [...p];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  }
+  function removeTeam(key) {
+    setPicks(p => (p.length > 1 ? p.filter(x => `${x.sport}:${x.id}` !== key) : p));
+    if (activeKey === key) setActiveKey(null);
   }
   function clearData() {
     clearSaved();
@@ -253,12 +286,13 @@ export default function Bandwagon() {
       <style>{CSS}</style>
 
       {screen === "sports" && (
-        <SportsScreen groups={groups} onToggle={toggleSport} onContinue={() => { setSportStep(0); setScreen("teams"); }} />
+        <SportsScreen groups={groups} onToggle={toggleSport} onContinue={() => { setSportStep(0); setScreen("teams"); }}
+          onDone={canFinish ? finishOnboarding : undefined} />
       )}
 
       {screen === "teams" && (
         <TeamsScreen groups={groups} picks={picks} step={sportStep} setStep={setSportStep}
-          onToggle={toggleTeam} onBack={() => setScreen("sports")} onDone={finishOnboarding} />
+          onToggle={toggleTeam} onBack={() => setScreen("sports")} onDone={finishOnboarding} canFinishEarly={canFinish} />
       )}
 
       {inApp && (
@@ -266,14 +300,19 @@ export default function Bandwagon() {
           <Header ref={streakBtnRef} tint={isAll ? C.blue : tc} streak={streak} checkedIn={checkedIn} bumping={bumping}
             streakOpen={streakOpen} onStreak={tapStreak} settingsBtnRef={settingsBtnRef}
             onSettings={() => { setStreakOpen(false); setSettingsOpen(true); }}
-            teams={allTeams} curKey={curKey} onPick={pickTeam} />
+            teams={allTeams} curKey={curKey} onPick={pickTeam} onAdd={addTeams} onManage={openManage} />
           <main style={{ flex: 1, padding: "14px 16px 28px" }}>{content()}</main>
           <BottomNav tabs={TABS} active={activeTab} onChange={changeTab} />
           {streakOpen && (
             <StreakDrawer streak={streak} checkedIn={checkedIn} onCheckIn={checkIn} onClose={() => setStreakOpen(false)} returnFocusRef={streakBtnRef} />
           )}
           {settingsOpen && (
-            <SettingsSheet onClose={() => setSettingsOpen(false)} onEditTeams={editTeams} onClearData={clearData} returnFocusRef={settingsBtnRef} />
+            <SettingsSheet onClose={() => setSettingsOpen(false)} onEditTeams={editTeams} onClearData={clearData} returnFocusRef={settingsBtnRef}
+              onManageTeams={allTeams.length ? () => openManage(null, settingsBtnRef.current) : undefined} />
+          )}
+          {manage && (
+            <ManageTeamsSheet teams={allTeams} highlightKey={manage.key} onMove={moveTeam} onRemove={removeTeam}
+              onAdd={addTeams} onClose={() => setManage(null)} returnFocusRef={manageReturnRef} />
           )}
         </>
       )}

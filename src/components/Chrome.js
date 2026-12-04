@@ -1,13 +1,13 @@
 // App frame: header (streak, settings, team switcher), bottom tab bar, and the "Updated · Refresh" line.
-import { forwardRef } from "react";
-import { Home, CalendarDays, Users, MessageCircle, Settings, RefreshCw, LayoutGrid } from "lucide-react";
+import { forwardRef, useEffect, useRef } from "react";
+import { Home, CalendarDays, Users, MessageCircle, Settings, RefreshCw, LayoutGrid, Plus } from "lucide-react";
 import { C, GRAIN, BODY_FONT, readableOn } from "../theme";
 import { sportLabel } from "../data";
 import { timeAgo } from "../utils";
 import { teamAbbr } from "./common";
 
 export const Header = forwardRef(function Header(
-  { tint, streak, checkedIn, bumping, streakOpen, onStreak, onSettings, settingsBtnRef, teams, curKey, onPick }, streakBtnRef
+  { tint, streak, checkedIn, bumping, streakOpen, onStreak, onSettings, settingsBtnRef, teams, curKey, onPick, onAdd, onManage }, streakBtnRef
 ) {
   return (
     <header style={{ padding: "calc(16px + env(safe-area-inset-top)) 16px 12px", background: `linear-gradient(160deg, ${tint}cc 0%, ${C.bg} 70%)`, borderBottom: `1px solid ${C.dusty}22`, position: "relative" }}>
@@ -27,15 +27,55 @@ export const Header = forwardRef(function Header(
           </button>
         </div>
       </div>
-      {teams.length > 0 && <TeamSwitcher teams={teams} curKey={curKey} onPick={onPick} />}
+      {teams.length > 0 && <TeamSwitcher teams={teams} curKey={curKey} onPick={onPick} onAdd={onAdd} onManage={onManage} />}
     </header>
   );
 });
 
-/** Row of team circles. "All" (the My Teams overview) appears when there are 2+ teams. */
-function TeamSwitcher({ teams, curKey, onPick }) {
+/**
+ * Press-and-hold detection for the team circles. Holding ~half a second calls onLong;
+ * moving the finger (scrolling the row) or letting go early cancels it.
+ * Returns pointer handlers plus a flag so the click that follows a long press is ignored.
+ */
+function useLongPress(onLong, ms = 500) {
+  const timer = useRef(null);
+  const start = useRef(null);
+  const fired = useRef(false);
+  const cancel = () => { clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => cancel, []);
+  return {
+    wasLong: () => { const f = fired.current; fired.current = false; return f; },
+    bind: arg => ({
+      onPointerDown: e => {
+        if (e.button !== 0) return;
+        fired.current = false;
+        start.current = { x: e.clientX, y: e.clientY };
+        cancel();
+        timer.current = setTimeout(() => {
+          fired.current = true;
+          timer.current = null;
+          if (navigator.vibrate) navigator.vibrate(15);
+          onLong(arg, e.currentTarget);
+        }, ms);
+      },
+      onPointerMove: e => {
+        const s = start.current;
+        if (timer.current && s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) cancel();
+      },
+      onPointerUp: cancel,
+      onPointerLeave: cancel,
+      onPointerCancel: cancel,
+      onContextMenu: e => e.preventDefault(), // stop the phone's own long-press menu
+    }),
+  };
+}
+
+/** Row of team circles. "All" (the My Teams overview) appears when there are 2+ teams.
+ *  "+ Add" at the end opens the team picker; holding a team opens the reorder/remove panel. */
+function TeamSwitcher({ teams, curKey, onPick, onAdd, onManage }) {
   const multi = teams.length > 1;
   const ring = color => `0 0 0 2px ${C.bg}, 0 0 0 4px ${color}`;
+  const press = useLongPress((key, el) => onManage && onManage(key, el));
   return (
     <div role="group" aria-label="Your teams" style={{ display: "flex", gap: 6, overflowX: "auto", padding: "4px 2px 2px", position: "relative" }}>
       {multi && (
@@ -49,7 +89,7 @@ function TeamSwitcher({ teams, curKey, onPick }) {
       {teams.map(x => {
         const on = x.key === curKey;
         return (
-          <button key={x.key} className="av-btn" onClick={() => onPick(x.key)} aria-pressed={on}>
+          <button key={x.key} className="av-btn" {...press.bind(x.key)} onClick={() => { if (!press.wasLong()) onPick(x.key); }} aria-pressed={on}>
             <span className="av" aria-hidden="true" style={{ background: x.t.color, color: readableOn(x.t.color, x.t.accent), boxShadow: on ? ring(C.gold) : "none", opacity: on || curKey === "all" ? 1 : 0.75 }}>
               {teamAbbr(x.t)}
             </span>
@@ -57,6 +97,14 @@ function TeamSwitcher({ teams, curKey, onPick }) {
           </button>
         );
       })}
+      {onAdd && (
+        <button className="av-btn" onClick={onAdd} aria-label="Add teams">
+          <span className="av" aria-hidden="true" style={{ background: "transparent", color: C.dusty, border: `2px dashed ${C.dusty}66` }}>
+            <Plus size={20} />
+          </span>
+          <span className="av-label" aria-hidden="true" style={{ color: C.dusty }}>Add</span>
+        </button>
+      )}
     </div>
   );
 }

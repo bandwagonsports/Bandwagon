@@ -5,7 +5,7 @@ import { C, HEAD_FONT } from "../theme";
 import { CONTACT_EMAIL } from "../data";
 import { useDialog } from "./common";
 
-export default function SettingsSheet({ onClose, onEditTeams, onClearData, returnFocusRef }) {
+export default function SettingsSheet({ onClose, onEditTeams, onManageTeams, onClearData, returnFocusRef }) {
   const boxRef = useRef(null);
   const closeRef = useRef(null);
   const cancelRef = useRef(null);
@@ -30,8 +30,11 @@ export default function SettingsSheet({ onClose, onEditTeams, onClearData, retur
         </div>
 
         <h3>YOUR TEAMS</h3>
-        <p style={{ marginBottom: 10 }}>Add or remove sports and teams.</p>
-        <button className="btn" onClick={onEditTeams} style={{ background: C.gold, color: C.midnight, width: "100%" }}>Edit sports &amp; teams</button>
+        <p style={{ marginBottom: 10 }}>Add sports and teams, or change the order of the bar at the top. Tip: hold a team at the top to reorder it.</p>
+        <button className="btn" onClick={onEditTeams} style={{ background: C.gold, color: C.midnight, width: "100%" }}>Add sports &amp; teams</button>
+        {onManageTeams && (
+          <button className="btn" onClick={onManageTeams} style={{ marginTop: 8, background: "transparent", color: C.cream, border: `1px solid ${C.dusty}55`, width: "100%" }}>Reorder or remove teams</button>
+        )}
 
         <h3>ABOUT</h3>
         <p>Bandwagon is your next-day catch-up on the teams you follow: what you missed, what's next, and something to say at the water cooler. Scores and schedules come from ESPN. Recaps and hot takes are written by AI (Google Gemini) and may contain mistakes.</p>

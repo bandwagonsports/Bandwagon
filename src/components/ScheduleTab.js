@@ -1,11 +1,15 @@
 // Schedule: one team's record + month calendar, or (for "All") a combined list of recent and upcoming games.
 import { useMemo, useState } from "react";
+import { List, CalendarDays } from "lucide-react";
 import { C, BODY_FONT, readableOn } from "../theme";
 import { sportLabel } from "../data";
 import { dayKey, daysFrom, friendlyDate, scoreLine, matchup, resultLetter } from "../utils";
 import { Shimmer, TeamMark, teamAbbr } from "./common";
 
+let lastView = "list"; // remembered across team switches while the page is open
+
 export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, scoresError, now }) {
+  const [view, setView] = useState(lastView);
   const [monthOffset, setMonthOffset] = useState(0);
   const [selDate, setSelDate] = useState(null);
 
@@ -45,6 +49,20 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
         </div>
       </div>
 
+      {/* List / Calendar switch (the choice is remembered while the app is open) */}
+      <div role="group" aria-label="Schedule view" style={{ display: "flex", background: C.bgDeep, borderRadius: 12, padding: 3, marginBottom: 14, border: `1px solid ${C.dusty}22` }}>
+        {[["list", "List", List], ["calendar", "Calendar", CalendarDays]].map(([id, label, Icon]) => (
+          <button key={id} onClick={() => { setView(id); lastView = id; }} aria-pressed={view === id}
+            style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 0", borderRadius: 9, border: "none", cursor: "pointer", fontFamily: BODY_FONT, fontSize: 13, fontWeight: 700,
+              background: view === id ? C.bgCard : "transparent", color: view === id ? C.gold : C.dusty, boxShadow: view === id ? "0 1px 6px #0006" : "none" }}>
+            <Icon size={15} aria-hidden="true" />{label}
+          </button>
+        ))}
+      </div>
+
+      {view === "list" && <GameList games={scores?.games || []} sport={team.sport} loading={scoresLoading} now={now} />}
+
+      {view === "calendar" && <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <h2 aria-live="polite" style={{ fontSize: 22, fontWeight: 900, letterSpacing: -0.5, color: C.cream }}>{monthStr} {viewDate.getFullYear()}</h2>
         <div style={{ display: "flex", gap: 8 }}>
@@ -120,6 +138,59 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
           </div>
         );
       })()}
+      </>}
+    </div>
+  );
+}
+
+/** One team's games as a list: what's coming up, then results (newest first). Shows 8 of each, with "Show more". */
+function GameList({ games, sport, loading, now }) {
+  const [moreUp, setMoreUp] = useState(false);
+  const [moreDone, setMoreDone] = useState(false);
+  if (loading) return <Shimmer lines={4} />;
+  const real = games.filter(g => g.date);
+  const upcoming = real.filter(g => !g.completed);
+  const results  = real.filter(g => g.completed).reverse();
+  const resultColor = r => (r === "W" ? C.green : r === "L" ? C.redText : C.gold);
+
+  const section = (title, list, more, setMore, empty) => (
+    <section style={{ marginBottom: 18 }}>
+      <h2 style={{ fontSize: 11, fontWeight: 800, color: C.dusty, letterSpacing: 1, marginBottom: 8, fontFamily: BODY_FONT }}>{title}</h2>
+      {list.length ? (
+        <>
+          <ul className="card" style={{ listStyle: "none", border: `1px solid ${C.dusty}22` }}>
+            {(more ? list : list.slice(0, 8)).map((g, i) => (
+              <li key={g.id || i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 14px", borderTop: i ? `1px solid ${C.dusty}18` : "none" }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: C.cream }}>{matchup(g)}</div>
+                  <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT }}>
+                    {friendlyDate(g.date, { time: !g.completed, now })}{g.stage ? ` · ${g.stage}` : ""}{g.canceled ? " · Postponed" : ""}
+                  </div>
+                </div>
+                {g.completed && g.teamScore != null && (
+                  <span style={{ fontSize: 15, fontWeight: 900, color: resultColor(g.result), flexShrink: 0 }}>
+                    {resultLetter(g.result, sport)} {g.teamScore}–{g.oppScore}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {list.length > 8 && (
+            <button className="text-btn" onClick={() => setMore(m => !m)} style={{ color: C.gold, fontSize: 13, fontWeight: 700, padding: "10px 2px" }}>
+              {more ? "Show fewer" : `Show all ${list.length}`}
+            </button>
+          )}
+        </>
+      ) : (
+        <p className="card" style={{ padding: 14, fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, border: `1px solid ${C.dusty}22` }}>{empty}</p>
+      )}
+    </section>
+  );
+
+  return (
+    <div>
+      {section("COMING UP", upcoming, moreUp, setMoreUp, "No upcoming games on the schedule.")}
+      {section("RESULTS", results, moreDone, setMoreDone, "No results yet this season.")}
     </div>
   );
 }

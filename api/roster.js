@@ -80,6 +80,31 @@ function groupFor(sport, abbr, name) {
   return hit ? hit.label : OTHER;
 }
 
+/**
+ * Extra facts for the player card, only what ESPN's roster gives (no photos: those would load from ESPN's servers).
+ * Empty values are left out so the card only shows real info.
+ */
+export function playerDetails(a, fullPos) {
+  const b = a.birthPlace || {};
+  const born = b.displayText || [b.city, b.state || b.country].filter(Boolean).join(", ");
+  const years = a.experience?.years;
+  const injury = (a.injuries || [])[0]?.status;
+  const d = {
+    positionName: fullPos || null,
+    height:       a.displayHeight || null,
+    weight:       a.displayWeight || null,
+    born:         born || null,
+    nationality:  a.citizenship || null,
+    college:      a.college?.name || null,
+    experience:   typeof years === "number" ? (years === 0 ? "Rookie" : `${years} year${years === 1 ? "" : "s"}`) : null,
+    bats:         a.bats?.displayValue || null,
+    throws:       a.throws?.displayValue || null,
+    shoots:       a.hand?.displayValue || null,
+    injury:       injury && !/^active$/i.test(injury) ? injury : null, // e.g. "Questionable", "Out"
+  };
+  return Object.fromEntries(Object.entries(d).filter(([, v]) => v != null && v !== ""));
+}
+
 export default async function handler(req, res) {
   const { teamId, sport: league } = req.query;
 
@@ -115,6 +140,7 @@ export default async function handler(req, res) {
         age:      a.age ?? null,
         // The exact position still shows under each name; spelled out in "Other" since those are less familiar
         position: (pos === OTHER ? fullPos || abbr : abbr || fullPos) || "—",
+        ...playerDetails(a, fullPos),
       });
     });
 

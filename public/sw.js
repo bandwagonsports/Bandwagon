@@ -11,23 +11,30 @@
  * Only this site's own GET requests are handled. Nothing is sent anywhere else.
  */
 const VERSION = "v1";
-const PAGES  = `bw-pages-${VERSION}`;
-const API    = `bw-api-${VERSION}`;
+const PAGES = `bw-pages-${VERSION}`;
+const API = `bw-api-${VERSION}`;
 const STATIC = `bw-static-${VERSION}`;
-const KEEP   = [PAGES, API, STATIC];
-const SHELL  = ["/", "/manifest.webmanifest", "/icon-192.png"];
+const KEEP = [PAGES, API, STATIC];
+const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png"];
 const MAX_STATIC = 60; // old releases' files get dropped after this many
-const MAX_API    = 120;
+const MAX_API = 120;
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(PAGES).then(c => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches
+      .open(PAGES)
+      .then(c => c.addAll(SHELL))
+      .catch(() => {})
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", event => {
   event.waitUntil(
-    caches.keys()
+    caches
+      .keys()
       .then(keys => Promise.all(keys.filter(k => k.startsWith("bw-") && !KEEP.includes(k)).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -38,10 +45,10 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return; // never touch other sites
   if (url.pathname === "/sw.js") return;
 
-  if (req.mode === "navigate")                 event.respondWith(page(req));
-  else if (url.pathname.startsWith("/api/"))   event.respondWith(api(req));
+  if (req.mode === "navigate") event.respondWith(page(req));
+  else if (url.pathname.startsWith("/api/")) event.respondWith(api(req));
   else if (url.pathname.startsWith("/static/")) event.respondWith(staticFile(req));
-  else                                         event.respondWith(networkFirst(req, PAGES));
+  else event.respondWith(networkFirst(req, PAGES));
 });
 
 async function page(req) {
@@ -100,14 +107,16 @@ async function put(name, req, res, max) {
       const keys = await cache.keys();
       await Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map(k => cache.delete(k)));
     }
-  } catch { /* storage full or private mode: just don't save */ }
+  } catch {
+    /* storage full or private mode: just don't save */
+  }
 }
 
 function offlinePage() {
   return new Response(
     "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><title>Bandwagon</title>" +
-    "<body style='background:#1D2329;color:#F4E8C1;font-family:sans-serif;padding:40px 24px;text-align:center'>" +
-    "<h1>You're offline</h1><p>Open Bandwagon once with a connection and it will work offline next time.</p>",
-    { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }
+      "<body style='background:#1D2329;color:#F4E8C1;font-family:sans-serif;padding:40px 24px;text-align:center'>" +
+      "<h1>You're offline</h1><p>Open Bandwagon once with a connection and it will work offline next time.</p>",
+    { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
   );
 }

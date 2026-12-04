@@ -14,7 +14,10 @@ import { guard, clientIp, PARAMS } from "./_guard.js";
 import { checkRecapRate, takeGeminiCall, budgetSpent } from "./_limits.js";
 
 // Exactly these params, in this order: /api/get-meat?teamId=21&sport=NFL
-export const SPEC = [["teamId", PARAMS.teamId], ["sport", PARAMS.league]];
+export const SPEC = [
+  ["teamId", PARAMS.teamId],
+  ["sport", PARAMS.league],
+];
 
 /** Thrown when today's Gemini budget is used up (see api/_limits.js). */
 class BudgetError extends Error {}
@@ -29,13 +32,13 @@ class BudgetError extends Error {}
 //                          Only works for projects that already used Gemini 2.5, so it's the fallback.
 //   gemini-2.5-flash       deprecated Dec 1, 2026: Google now silently answers it with 3.5-flash-lite. Don't use.
 // If a model is ever retired, the logs say so loudly ("MODEL UNAVAILABLE"); swap the settings above.
-const PRIMARY_MODEL  = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+const PRIMARY_MODEL = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
 const FALLBACK_MODEL = (process.env.GEMINI_FALLBACK_MODEL ?? "gemini-2.5-flash-lite").trim();
 
 // Per-job settings for 2.5 models. Thinking tokens count against maxOutputTokens, so thinking is off.
 // If the fact checker starts missing mistakes, try CHECK = { maxOutputTokens: 1536, thinkingBudget: 256, ... }.
 const WRITER = { maxOutputTokens: 1024, thinkingBudget: 0, temperature: 0.7 };
-const CHECK  = { maxOutputTokens: 1024, thinkingBudget: 0, temperature: 0.2 };
+const CHECK = { maxOutputTokens: 1024, thinkingBudget: 0, temperature: 0.2 };
 
 // Gemini 3 and newer use different settings: thinking can't be fully off (lowest is "minimal"),
 // temperature is ignored (Google says to remove it), and thinking still uses the output allowance,
@@ -78,7 +81,11 @@ async function requestModel(model, system, prompt, cfg, schema) {
  * tolerates ```json fences, and throws a clear error for empty or unreadable answers.
  */
 export function parseModelJson(data, model = "Gemini") {
-  const text = (data?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
+  const text = (data?.candidates?.[0]?.content?.parts || [])
+    .filter(p => !p.thought)
+    .map(p => p.text || "")
+    .join("")
+    .trim();
   if (!text) throw new Error(`Gemini ${model} returned empty text`);
   try {
     return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
@@ -93,7 +100,8 @@ export function parseModelJson(data, model = "Gemini") {
  * `message` is Google's error text.
  */
 export function classifyModelError(status, message = "") {
-  const gone = /deprecat|no longer (?:available|supported)|not found|not supported|shut ?down|retired|discontinued/i.test(message);
+  const gone =
+    /deprecat|no longer (?:available|supported)|not found|not supported|shut ?down|retired|discontinued/i.test(message);
   if (status === 404 || status === 410) return "missing";
   if ((status === 400 || status === 403) && gone) return "missing";
   if (status === 403) return "denied";
@@ -112,8 +120,14 @@ export function wasRerouted(requested, data) {
 async function errorMessage(res) {
   try {
     const t = await res.text();
-    try { return String(JSON.parse(t)?.error?.message || t).slice(0, 300); } catch { return t.slice(0, 300); }
-  } catch { return ""; }
+    try {
+      return String(JSON.parse(t)?.error?.message || t).slice(0, 300);
+    } catch {
+      return t.slice(0, 300);
+    }
+  } catch {
+    return "";
+  }
 }
 
 const reroutedWarned = new Set(); // one warning per model per warm server, so the logs aren't flooded
@@ -126,7 +140,8 @@ async function callGemini(system, prompt, cfg, schema) {
   const problems = [];
   for (const model of models) {
     let res = await requestModel(model, system, prompt, cfg, schema);
-    if (res.status === 503) {            // temporarily overloaded: one short retry on the same model
+    if (res.status === 503) {
+      // temporarily overloaded: one short retry on the same model
       await sleep(2000);
       res = await requestModel(model, system, prompt, cfg, schema);
     }
@@ -137,24 +152,30 @@ async function callGemini(system, prompt, cfg, schema) {
       continue;
     }
     if (!res.ok) {
-      const msg  = await errorMessage(res);
+      const msg = await errorMessage(res);
       const kind = classifyModelError(res.status, msg);
       if (kind === "missing") {
-        console.error(`[get-meat] MODEL UNAVAILABLE: ${model} returned ${res.status} (${msg}). ` +
-          `It may be retired: set GEMINI_MODEL / GEMINI_FALLBACK_MODEL in Vercel to a current model.`);
+        console.error(
+          `[get-meat] MODEL UNAVAILABLE: ${model} returned ${res.status} (${msg}). ` +
+            `It may be retired: set GEMINI_MODEL / GEMINI_FALLBACK_MODEL in Vercel to a current model.`,
+        );
       } else if (kind === "denied") {
-        console.error(`[get-meat] MODEL ACCESS DENIED: ${model} returned 403 (${msg}). ` +
-          `This project or API key may not be allowed to use it; check the key, or switch models in Vercel.`);
+        console.error(
+          `[get-meat] MODEL ACCESS DENIED: ${model} returned 403 (${msg}). ` +
+            `This project or API key may not be allowed to use it; check the key, or switch models in Vercel.`,
+        );
       }
       if (!kind) throw new Error(`Gemini ${model} error: ${res.status} ${msg}`.trim());
       problems.push(`${model}: ${res.status}`);
-      continue;                          // try the fallback so readers still get a recap
+      continue; // try the fallback so readers still get a recap
     }
     const data = await res.json();
     if (wasRerouted(model, data) && !reroutedWarned.has(model)) {
       reroutedWarned.add(model);
-      console.error(`[get-meat] MODEL REROUTED: asked for ${model} but ${data.modelVersion} answered. ` +
-        `Google has probably retired ${model}; update GEMINI_MODEL / GEMINI_FALLBACK_MODEL in Vercel.`);
+      console.error(
+        `[get-meat] MODEL REROUTED: asked for ${model} but ${data.modelVersion} answered. ` +
+          `Google has probably retired ${model}; update GEMINI_MODEL / GEMINI_FALLBACK_MODEL in Vercel.`,
+      );
     }
     return parseModelJson(data, model);
   }
@@ -162,8 +183,8 @@ async function callGemini(system, prompt, cfg, schema) {
 }
 
 // ── The exact shapes Gemini must fill in ─────────────────────────────────────
-const LABELS  = ["OFFENSE", "DEFENSE", "COACHING", "MOMENTUM", "OVERALL"];
-const GRADES  = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F"];
+const LABELS = ["OFFENSE", "DEFENSE", "COACHING", "MOMENTUM", "OVERALL"];
+const GRADES = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F"];
 
 const RECAP_SCHEMA = {
   type: "OBJECT",
@@ -176,9 +197,9 @@ const RECAP_SCHEMA = {
       items: {
         type: "OBJECT",
         properties: {
-          label:  { type: "STRING", enum: LABELS },
+          label: { type: "STRING", enum: LABELS },
           rating: { type: "STRING", enum: GRADES },
-          take:   { type: "STRING", description: "One blunt but fair sentence." },
+          take: { type: "STRING", description: "One blunt but fair sentence." },
         },
         required: ["label", "rating", "take"],
         propertyOrdering: ["label", "rating", "take"],
@@ -206,9 +227,12 @@ const CHECK_SCHEMA = {
       items: {
         type: "OBJECT",
         properties: {
-          field:     { type: "STRING", enum: CHECK_FIELDS },
-          problem:   { type: "STRING", description: "Short note on what is unsupported or wrong." },
-          corrected: { type: "STRING", description: "The full line rewritten with only the problem removed or fixed. Same tone and length." },
+          field: { type: "STRING", enum: CHECK_FIELDS },
+          problem: { type: "STRING", description: "Short note on what is unsupported or wrong." },
+          corrected: {
+            type: "STRING",
+            description: "The full line rewritten with only the problem removed or fixed. Same tone and length.",
+          },
         },
         required: ["field", "problem", "corrected"],
         propertyOrdering: ["field", "problem", "corrected"],
@@ -246,22 +270,32 @@ Otherwise return verdict FIX and one entry per flagged line. In "corrected", rew
 // ── Cleanup helpers (a safety net in case a model still slips) ───────────────
 const TITLE_PREFIX = /^\s*(?:\*\*)?\s*(?:what you missed|water cooler|hot takes)\s*(?:\*\*)?\s*:\s*/i;
 // Field labels the fact checker sometimes copies back from its input, e.g. "DEFENSE (grade C+):", "WATER_COOLER_2:"
-const FIELD_PREFIX = /^\s*(?:\*\*)?\s*(?:OFFENSE|DEFENSE|COACHING|MOMENTUM|OVERALL|WHAT_YOU_MISSED|WATER_COOLER_\d)\s*(?:\(\s*grade\s*[A-F][+-]?\s*\))?\s*(?:\*\*)?\s*:\s*/;
-export const cleanText = s => (typeof s === "string" ? s.replace(FIELD_PREFIX, "").replace(TITLE_PREFIX, "").trim() : "");
+const FIELD_PREFIX =
+  /^\s*(?:\*\*)?\s*(?:OFFENSE|DEFENSE|COACHING|MOMENTUM|OVERALL|WHAT_YOU_MISSED|WATER_COOLER_\d)\s*(?:\(\s*grade\s*[A-F][+-]?\s*\))?\s*(?:\*\*)?\s*:\s*/;
+export const cleanText = s =>
+  typeof s === "string" ? s.replace(FIELD_PREFIX, "").replace(TITLE_PREFIX, "").trim() : "";
 
 export function cleanPoints(list) {
   const seen = new Set();
   return (Array.isArray(list) ? list : [])
-    .map(p => cleanText(p).replace(/^\s*[-*•]\s*/, "").trim())
+    .map(p =>
+      cleanText(p)
+        .replace(/^\s*[-*•]\s*/, "")
+        .trim(),
+    )
     .filter(p => p && !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase()));
 }
 
 export function cleanTakes(list) {
   const byLabel = new Map();
   (Array.isArray(list) ? list : []).forEach(t => {
-    const label  = String(t?.label || "").trim().toUpperCase();
-    const rating = String(t?.rating || "").trim().toUpperCase();
-    const take   = cleanText(t?.take);
+    const label = String(t?.label || "")
+      .trim()
+      .toUpperCase();
+    const rating = String(t?.rating || "")
+      .trim()
+      .toUpperCase();
+    const take = cleanText(t?.take);
     if (LABELS.includes(label) && GRADES.includes(rating) && take && !byLabel.has(label)) {
       byLabel.set(label, { label, rating, take });
     }
@@ -279,13 +313,21 @@ export function applyFixes(checked, recap) {
     const text = cleanText(f?.corrected).replace(/^\s*[-*•]\s*/, "");
     if (!text) return; // never blank out a line
     let applied = false;
-    if (f.field === "WHAT_YOU_MISSED") { missed = text; applied = true; }
-    else if (/^WATER_COOLER_[123]$/.test(f.field)) {
+    if (f.field === "WHAT_YOU_MISSED") {
+      missed = text;
+      applied = true;
+    } else if (/^WATER_COOLER_[123]$/.test(f.field)) {
       const i = Number(f.field.slice(-1)) - 1;
-      if (i < points.length) { points[i] = text; applied = true; }
+      if (i < points.length) {
+        points[i] = text;
+        applied = true;
+      }
     } else {
       const t = hotTakes.find(h => h.label === f.field);
-      if (t) { t.take = text; applied = true; } // the grade itself is opinion and stays
+      if (t) {
+        t.take = text;
+        applied = true;
+      } // the grade itself is opinion and stays
     }
     if (applied) console.log(`[get-meat] fact check fixed ${f.field}: ${f.problem || ""}`);
   });
@@ -293,7 +335,12 @@ export function applyFixes(checked, recap) {
 }
 
 export function fmtDate(iso) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "America/New_York",
+  });
 }
 
 /**
@@ -303,7 +350,10 @@ export function fmtDate(iso) {
  */
 // Calendar day number in US Eastern time, so "days ago" counts dates, not 24-hour periods.
 function etDayNumber(date) {
-  const [m, day, y] = new Date(date).toLocaleDateString("en-US", { timeZone: "America/New_York" }).split("/").map(Number);
+  const [m, day, y] = new Date(date)
+    .toLocaleDateString("en-US", { timeZone: "America/New_York" })
+    .split("/")
+    .map(Number);
   return Date.UTC(y, m - 1, day) / 86400000;
 }
 
@@ -329,11 +379,18 @@ export function buildFacts(d, now = new Date()) {
     `Today: ${fmtDate(now.toISOString())}`,
     `Team: ${d.teamName}`,
     d.season ? `Season: ${d.season}` : null,
-    d.record ? `${d.recordLabel || "Season record"}: ${d.record}${spellRecord(d.record, d.tournament || d.soccer)}` : null,
+    d.record
+      ? `${d.recordLabel || "Season record"}: ${d.record}${spellRecord(d.record, d.tournament || d.soccer)}`
+      : null,
     d.standing ? `Standing: ${d.standing}` : null,
-    ...done.map(g => `${fmtDate(g.date)}${stage(g)}: ${result(g.result)} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`),
+    ...done.map(
+      g =>
+        `${fmtDate(g.date)}${stage(g)}: ${result(g.result)} ${g.teamScore}-${g.oppScore} ${g.homeAway === "home" ? "vs" : "at"} ${g.opponent}`,
+    ),
     daysAgo != null ? `Most recent game was ${daysAgo} day${daysAgo === 1 ? "" : "s"} ago.` : null,
-    next ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}` : "Next game: none scheduled",
+    next
+      ? `Next game: ${next.homeAway === "home" ? "vs" : "at"} ${next.opponent} on ${fmtDate(next.date)}`
+      : "Next game: none scheduled",
   ].filter(Boolean);
   return { text: lines.join("\n"), hasGames: done.length > 0 };
 }
@@ -363,7 +420,7 @@ export default async function handler(req, res) {
 
   try {
     if (!(await validTeam(sport, teamId))) return res.status(400).json({ error: "Unknown team." });
-    const d     = await getTeamData(sport, teamId);
+    const d = await getTeamData(sport, teamId);
     const facts = buildFacts(d);
 
     if (!facts.hasGames) {
@@ -386,8 +443,15 @@ export default async function handler(req, res) {
         missed ? `WHAT_YOU_MISSED: ${missed}` : null,
         ...points.map((p, i) => `WATER_COOLER_${i + 1}: ${p}`),
         ...hotTakes.map(t => `${t.label} (grade ${t.rating}): ${t.take}`),
-      ].filter(Boolean).join("\n");
-      const checked = await callGemini(CHECK_RULES, `Facts:\n${facts.text}\n\nRecap lines:\n${lines}`, CHECK, CHECK_SCHEMA);
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const checked = await callGemini(
+        CHECK_RULES,
+        `Facts:\n${facts.text}\n\nRecap lines:\n${lines}`,
+        CHECK,
+        CHECK_SCHEMA,
+      );
       ({ missed, points, hotTakes } = applyFixes(checked, { missed, points, hotTakes }));
     } catch (e) {
       console.error("[get-meat] fact check skipped:", e.message); // keep unchecked text rather than fail
@@ -399,9 +463,9 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=600");
     return res.status(200).json({
       whatYouMissed: missed || "No recent games to recap yet.",
-      hotTakes:      hotTakes.length ? hotTakes : null,
+      hotTakes: hotTakes.length ? hotTakes : null,
       // The app shows one talking point per line
-      waterCooler:   points.length ? points.map(p => `- ${p}`).join("\n") : "Check back after the next game.",
+      waterCooler: points.length ? points.map(p => `- ${p}`).join("\n") : "Check back after the next game.",
     });
   } catch (err) {
     console.error("[get-meat]", err.message);

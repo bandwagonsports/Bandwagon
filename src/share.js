@@ -16,7 +16,10 @@ const PLACEHOLDERS = new Set([
 ]);
 export const isShareable = s => !!String(s ?? "").trim() && !PLACEHOLDERS.has(String(s).trim());
 
-const clean = s => String(s ?? "").replace(/\s+\n/g, "\n").trim();
+const clean = s =>
+  String(s ?? "")
+    .replace(/\s+\n/g, "\n")
+    .trim();
 
 /** Text for the "What you missed" recap. */
 export function recapShare(team, sport, lastGame, recap) {
@@ -26,13 +29,22 @@ export function recapShare(team, sport, lastGame, recap) {
 
 /** Text for one graded hot take. */
 export function takeShare(team, take) {
-  return { title: `${team.name} hot take`, text: `${team.name} hot take · ${take.label}: ${take.rating}\n${clean(take.take)}\n\n${FOOTER}` };
+  return {
+    title: `${team.name} hot take`,
+    text: `${team.name} hot take · ${take.label}: ${take.rating}\n${clean(take.take)}\n\n${FOOTER}`,
+  };
 }
 
 /** Text for the talking points (one bullet per line). */
 export function pointsShare(team, waterCooler) {
-  const lines = clean(waterCooler).split("\n").filter(l => l.trim()).map(l => l.replace(/^\s*[-*•]\s*/, "• "));
-  return { title: `${team.name} talking points`, text: `${team.name} talking points\n${lines.join("\n")}\n\n${FOOTER}` };
+  const lines = clean(waterCooler)
+    .split("\n")
+    .filter(l => l.trim())
+    .map(l => l.replace(/^\s*[-*•]\s*/, "• "));
+  return {
+    title: `${team.name} talking points`,
+    text: `${team.name} talking points\n${lines.join("\n")}\n\n${FOOTER}`,
+  };
 }
 
 /** Everything in one block, for the clipboard (where there's no separate link field). */
@@ -46,15 +58,25 @@ export async function shareOrCopy(item, { nav = globalThis.navigator, doc = glob
   if (nav?.share) {
     const data = { title: item.title, text: item.text, url: SITE_URL };
     if (!nav.canShare || nav.canShare(data)) {
-      try { await nav.share(data); return "shared"; }
-      catch (e) { if (e?.name === "AbortError") return "cancelled"; /* else fall back to copying */ }
+      try {
+        await nav.share(data);
+        return "shared";
+      } catch (e) {
+        if (e?.name === "AbortError") return "cancelled"; /* else fall back to copying */
+      }
     }
   }
   const all = withLink(item);
   try {
-    if (nav?.clipboard?.writeText) { await nav.clipboard.writeText(all); return "copied"; }
-  } catch { /* try the older way below */ }
-  try { // older browsers: copy from a hidden text box
+    if (nav?.clipboard?.writeText) {
+      await nav.clipboard.writeText(all);
+      return "copied";
+    }
+  } catch {
+    /* try the older way below */
+  }
+  try {
+    // older browsers: copy from a hidden text box
     const box = doc.createElement("textarea");
     box.value = all;
     box.setAttribute("readonly", "");

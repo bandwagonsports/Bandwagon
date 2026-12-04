@@ -10,7 +10,21 @@ import { TeamMark } from "./common";
 function DoneButton({ onDone }) {
   if (!onDone) return null;
   return (
-    <button onClick={onDone} style={{ marginLeft: "auto", background: C.gold, border: "none", color: C.midnight, borderRadius: 10, padding: "7px 15px", cursor: "pointer", fontFamily: HEAD_FONT, fontSize: 14, fontWeight: 800 }}>
+    <button
+      onClick={onDone}
+      style={{
+        marginLeft: "auto",
+        background: C.gold,
+        border: "none",
+        color: C.midnight,
+        borderRadius: 10,
+        padding: "7px 15px",
+        cursor: "pointer",
+        fontFamily: HEAD_FONT,
+        fontSize: 14,
+        fontWeight: 800,
+      }}
+    >
       Done
     </button>
   );
@@ -21,26 +35,68 @@ export function SportsScreen({ groups, onToggle, onContinue, onDone }) {
   return (
     <main style={{ padding: "60px 22px 40px", flex: 1, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 14 }}>
-        <span className="pill" style={{ background: C.gold, color: C.midnight }}>BANDWAGON</span>
+        <span className="pill" style={{ background: C.gold, color: C.midnight }}>
+          BANDWAGON
+        </span>
         <DoneButton onDone={onDone} />
       </div>
-      <h1 style={{ fontSize: 40, fontWeight: 900, letterSpacing: -1, lineHeight: 1, marginBottom: 10, color: C.cream }}>Pick your<br/>sports.</h1>
-      <p style={{ fontSize: 14, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 28 }}>We will keep you in the loop — no stats required.</p>
+      <h1 style={{ fontSize: 40, fontWeight: 900, letterSpacing: -1, lineHeight: 1, marginBottom: 10, color: C.cream }}>
+        Pick your
+        <br />
+        sports.
+      </h1>
+      <p style={{ fontSize: 14, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 28 }}>
+        We will keep you in the loop — no stats required.
+      </p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: 1, alignContent: "start" }}>
         {GROUPS.map(s => {
           const on = groups.includes(s.id);
           return (
-            <button key={s.id} type="button" className="chip" onClick={() => onToggle(s.id)} aria-pressed={on}
-              style={{ borderColor: on ? C.gold : C.dusty + "44", background: on ? "#2a2100" : C.bgCard, boxShadow: on ? "0 0 14px #F5C84244" : "none", color: on ? C.gold : C.dusty }}>
-              <span className="blk" aria-hidden="true" style={{ fontSize: 26, marginBottom: 4 }}>{s.emoji}</span>
-              <span className="blk" style={{ fontSize: 14, fontWeight: 700 }}>{s.label}</span>
-              {on && <span className="blk" aria-hidden="true" style={{ fontSize: 11, marginTop: 3, fontFamily: BODY_FONT }}>Selected</span>}
+            <button
+              key={s.id}
+              type="button"
+              className="chip"
+              onClick={() => onToggle(s.id)}
+              aria-pressed={on}
+              style={{
+                borderColor: on ? C.gold : C.dusty + "44",
+                background: on ? "#2a2100" : C.bgCard,
+                boxShadow: on ? "0 0 14px #F5C84244" : "none",
+                color: on ? C.gold : C.dusty,
+              }}
+            >
+              <span className="blk" aria-hidden="true" style={{ fontSize: 26, marginBottom: 4 }}>
+                {s.emoji}
+              </span>
+              <span className="blk" style={{ fontSize: 14, fontWeight: 700 }}>
+                {s.label}
+              </span>
+              {on && (
+                <span className="blk" aria-hidden="true" style={{ fontSize: 11, marginTop: 3, fontFamily: BODY_FONT }}>
+                  Selected
+                </span>
+              )}
             </button>
           );
         })}
       </div>
-      <button onClick={() => n > 0 && onContinue()} disabled={n === 0}
-        style={{ marginTop: 24, width: "100%", padding: 15, borderRadius: 14, border: "none", fontFamily: HEAD_FONT, fontSize: 18, fontWeight: 800, cursor: n > 0 ? "pointer" : "default", background: n > 0 ? C.gold : C.bgCard, color: n > 0 ? C.midnight : C.dusty }}>
+      <button
+        onClick={() => n > 0 && onContinue()}
+        disabled={n === 0}
+        style={{
+          marginTop: 24,
+          width: "100%",
+          padding: 15,
+          borderRadius: 14,
+          border: "none",
+          fontFamily: HEAD_FONT,
+          fontSize: 18,
+          fontWeight: 800,
+          cursor: n > 0 ? "pointer" : "default",
+          background: n > 0 ? C.gold : C.bgCard,
+          color: n > 0 ? C.midnight : C.dusty,
+        }}
+      >
         {n > 0 ? `Continue — ${n} sport${n > 1 ? "s" : ""}` : "Select at least one"}
       </button>
     </main>
@@ -51,13 +107,20 @@ export function SportsScreen({ groups, onToggle, onContinue, onDone }) {
 const listCache = new Map();
 
 /** Lowercase, accents removed ("Atlético" matches "atletico"). */
-const fold = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const fold = s =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
 
 function useTeamList(groupId) {
   const [state, setState] = useState(() => ({ teams: listCache.get(groupId) || null, error: false }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (listCache.has(groupId)) { setState({ teams: listCache.get(groupId), error: false }); return; }
+    if (listCache.has(groupId)) {
+      setState({ teams: listCache.get(groupId), error: false });
+      return;
+    }
     let cancelled = false;
     setState({ teams: null, error: false });
     fetch(`/api/teams?sport=${groupId}`)
@@ -67,8 +130,12 @@ function useTeamList(groupId) {
         if (!d.failed?.length) listCache.set(groupId, d.teams); // don't keep a partial list
         setState({ teams: d.teams, error: false });
       })
-      .catch(() => { if (!cancelled) setState({ teams: null, error: true }); });
-    return () => { cancelled = true; };
+      .catch(() => {
+        if (!cancelled) setState({ teams: null, error: true });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [groupId, attempt]);
   return { ...state, retry: () => setAttempt(a => a + 1) };
 }
@@ -82,7 +149,10 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
 
   // New sport step: clear the search and go back to the first league
   const groupLeagues = group?.leagues;
-  useEffect(() => { setQuery(""); setLeague(groupLeagues?.[0] || null); }, [groupLeagues]);
+  useEffect(() => {
+    setQuery("");
+    setLeague(groupLeagues?.[0] || null);
+  }, [groupLeagues]);
 
   const multiLeague = (group?.leagues.length || 0) > 1;
   const picked = picks.filter(p => group?.leagues.includes(p.sport));
@@ -99,11 +169,32 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
   return (
     <main style={{ padding: "48px 22px 32px", flex: 1, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
-        <button onClick={onBack} style={{ background: C.bgCard, border: `1px solid ${C.dusty}44`, color: C.cream, borderRadius: 10, padding: "7px 13px", cursor: "pointer", fontFamily: BODY_FONT, fontSize: 13 }}>Back</button>
-        <span className="pill" style={{ background: C.bgCard, color: C.dusty, border: `1px solid ${C.dusty}33` }}><span className="sr-only">Sport </span>{step + 1} <span aria-hidden="true">/</span><span className="sr-only">of</span> {groups.length}</span>
+        <button
+          onClick={onBack}
+          style={{
+            background: C.bgCard,
+            border: `1px solid ${C.dusty}44`,
+            color: C.cream,
+            borderRadius: 10,
+            padding: "7px 13px",
+            cursor: "pointer",
+            fontFamily: BODY_FONT,
+            fontSize: 13,
+          }}
+        >
+          Back
+        </button>
+        <span className="pill" style={{ background: C.bgCard, color: C.dusty, border: `1px solid ${C.dusty}33` }}>
+          <span className="sr-only">Sport </span>
+          {step + 1} <span aria-hidden="true">/</span>
+          <span className="sr-only">of</span> {groups.length}
+        </span>
         {canFinishEarly && !last && <DoneButton onDone={onDone} />}
       </div>
-      <h1 style={{ fontSize: 34, fontWeight: 900, letterSpacing: -1, marginBottom: 4, color: C.cream }}><span aria-hidden="true">{group.emoji} </span>{group.label}</h1>
+      <h1 style={{ fontSize: 34, fontWeight: 900, letterSpacing: -1, marginBottom: 4, color: C.cream }}>
+        <span aria-hidden="true">{group.emoji} </span>
+        {group.label}
+      </h1>
       <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 14 }} aria-live="polite">
         {picked.length ? `${picked.length} picked` : "Choose your team(s)"}
       </p>
@@ -112,8 +203,25 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
       {picked.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
           {picked.map(p => (
-            <button key={p.sport + p.id} onClick={() => onToggle(p)} aria-label={`Remove ${p.full}`}
-              style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 8px 5px 5px", borderRadius: 20, border: `1px solid ${C.gold}66`, background: "#2a2100", color: C.gold, cursor: "pointer", fontFamily: BODY_FONT, fontSize: 12, fontWeight: 700 }}>
+            <button
+              key={p.sport + p.id}
+              onClick={() => onToggle(p)}
+              aria-label={`Remove ${p.full}`}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "5px 8px 5px 5px",
+                borderRadius: 20,
+                border: `1px solid ${C.gold}66`,
+                background: "#2a2100",
+                color: C.gold,
+                cursor: "pointer",
+                fontFamily: BODY_FONT,
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
               <TeamMark t={p} size={22} />
               {p.name}
               <X size={13} aria-hidden="true" />
@@ -125,19 +233,58 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
       {/* Search */}
       <label style={{ position: "relative", display: "block", marginBottom: 10 }}>
         <span className="sr-only">Search {group.label} teams</span>
-        <Search size={16} color={C.dusty} aria-hidden="true" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} />
-        <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={multiLeague ? "Search all clubs" : "Search teams"}
-          autoComplete="off" spellCheck="false"
-          style={{ width: "100%", padding: "11px 12px 11px 36px", borderRadius: 12, border: `1px solid ${C.dusty}44`, background: C.bgCard, color: C.cream, fontFamily: BODY_FONT, fontSize: 15 }} />
+        <Search
+          size={16}
+          color={C.dusty}
+          aria-hidden="true"
+          style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }}
+        />
+        <input
+          type="search"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder={multiLeague ? "Search all clubs" : "Search teams"}
+          autoComplete="off"
+          spellCheck="false"
+          style={{
+            width: "100%",
+            padding: "11px 12px 11px 36px",
+            borderRadius: 12,
+            border: `1px solid ${C.dusty}44`,
+            background: C.bgCard,
+            color: C.cream,
+            fontFamily: BODY_FONT,
+            fontSize: 15,
+          }}
+        />
       </label>
 
       {/* Soccer: one league at a time (search looks through all of them) */}
       {multiLeague && !query.trim() && (
-        <div role="group" aria-label="League" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10, marginBottom: 2 }}>
+        <div
+          role="group"
+          aria-label="League"
+          style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10, marginBottom: 2 }}
+        >
           {group.leagues.map(l => (
-            <button key={l} onClick={() => setLeague(l)} aria-pressed={league === l}
-              style={{ flexShrink: 0, padding: "6px 12px", borderRadius: 16, cursor: "pointer", fontFamily: BODY_FONT, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap",
-                border: `1px solid ${league === l ? C.gold : C.dusty + "44"}`, background: league === l ? C.gold : C.bgCard, color: league === l ? C.midnight : C.dusty }}>
+            <button
+              key={l}
+              onClick={() => setLeague(l)}
+              aria-pressed={league === l}
+              style={{
+                flexShrink: 0,
+                padding: "6px 12px",
+                borderRadius: 16,
+                cursor: "pointer",
+                fontFamily: BODY_FONT,
+                fontSize: 12,
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+                border: `1px solid ${league === l ? C.gold : C.dusty + "44"}`,
+                background: league === l ? C.gold : C.bgCard,
+                color: league === l ? C.midnight : C.dusty,
+              }}
+            >
               {LEAGUE_LABELS[l]}
             </button>
           ))}
@@ -147,23 +294,74 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
       <div style={{ overflowY: "auto", maxHeight: "52vh", flex: 1 }}>
         {error && (
           <div className="card" style={{ padding: 16, textAlign: "center", border: `1px solid ${C.red}44` }}>
-            <p role="alert" style={{ fontSize: 13, color: C.redText, fontFamily: BODY_FONT, marginBottom: 10 }}>Couldn't load the teams. Check your connection.</p>
-            <button className="btn" onClick={retry} style={{ background: C.gold, color: C.midnight }}>Try again</button>
+            <p role="alert" style={{ fontSize: 13, color: C.redText, fontFamily: BODY_FONT, marginBottom: 10 }}>
+              Couldn't load the teams. Check your connection.
+            </p>
+            <button className="btn" onClick={retry} style={{ background: C.gold, color: C.midnight }}>
+              Try again
+            </button>
           </div>
         )}
-        {!error && !teams && <p className="pulse" style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, padding: 20, textAlign: "center" }}>Loading teams…</p>}
-        {teams && !shown.length && <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, padding: 20, textAlign: "center" }}>No teams match “{query.trim()}”.</p>}
+        {!error && !teams && (
+          <p
+            className="pulse"
+            style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, padding: 20, textAlign: "center" }}
+          >
+            Loading teams…
+          </p>
+        )}
+        {teams && !shown.length && (
+          <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, padding: 20, textAlign: "center" }}>
+            No teams match “{query.trim()}”.
+          </p>
+        )}
         {shown.map(tm => {
           const on = pickedKeys.has(`${tm.sport}:${tm.id}`);
           return (
-            <button key={tm.sport + tm.id} type="button" className="trow" onClick={() => onToggle(tm)} aria-pressed={on}
-              style={{ borderColor: on ? C.gold : C.dusty + "33", background: on ? "#2a2100" : C.bgCard, boxShadow: on ? "0 0 10px #F5C84233" : "none" }}>
+            <button
+              key={tm.sport + tm.id}
+              type="button"
+              className="trow"
+              onClick={() => onToggle(tm)}
+              aria-pressed={on}
+              style={{
+                borderColor: on ? C.gold : C.dusty + "33",
+                background: on ? "#2a2100" : C.bgCard,
+                boxShadow: on ? "0 0 10px #F5C84233" : "none",
+              }}
+            >
               <TeamMark t={tm} size={34} square style={{ marginRight: 12 }} />
               <span className="blk" style={{ minWidth: 0 }}>
-                <span className="blk" style={{ fontSize: 17, fontWeight: 800, color: on ? C.gold : C.cream }}>{tm.full}</span>
-                {tm.city && tm.city !== tm.full && <span className="blk" style={{ fontSize: 11, color: C.dusty, fontFamily: BODY_FONT }}>{tm.city}</span>}
+                <span className="blk" style={{ fontSize: 17, fontWeight: 800, color: on ? C.gold : C.cream }}>
+                  {tm.full}
+                </span>
+                {tm.city && tm.city !== tm.full && (
+                  <span className="blk" style={{ fontSize: 11, color: C.dusty, fontFamily: BODY_FONT }}>
+                    {tm.city}
+                  </span>
+                )}
               </span>
-              {on && <span aria-hidden="true" style={{ marginLeft: "auto", width: 22, height: 22, flexShrink: 0, borderRadius: "50%", background: C.gold, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: C.midnight, fontWeight: 900 }}>✓</span>}
+              {on && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    marginLeft: "auto",
+                    width: 22,
+                    height: 22,
+                    flexShrink: 0,
+                    borderRadius: "50%",
+                    background: C.gold,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 12,
+                    color: C.midnight,
+                    fontWeight: 900,
+                  }}
+                >
+                  ✓
+                </span>
+              )}
             </button>
           );
         })}
@@ -171,10 +369,39 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
 
       <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
         {step > 0 && (
-          <button onClick={() => setStep(step - 1)} style={{ flex: 1, padding: 13, borderRadius: 13, border: `2px solid ${C.dusty}44`, background: "transparent", color: C.cream, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: HEAD_FONT }}>Prev</button>
+          <button
+            onClick={() => setStep(step - 1)}
+            style={{
+              flex: 1,
+              padding: 13,
+              borderRadius: 13,
+              border: `2px solid ${C.dusty}44`,
+              background: "transparent",
+              color: C.cream,
+              fontSize: 15,
+              fontWeight: 700,
+              cursor: "pointer",
+              fontFamily: HEAD_FONT,
+            }}
+          >
+            Prev
+          </button>
         )}
-        <button onClick={() => last ? onDone() : setStep(step + 1)}
-          style={{ flex: 2, padding: 13, borderRadius: 13, border: "none", background: C.gold, color: C.midnight, fontSize: 17, fontWeight: 800, cursor: "pointer", fontFamily: HEAD_FONT }}>
+        <button
+          onClick={() => (last ? onDone() : setStep(step + 1))}
+          style={{
+            flex: 2,
+            padding: 13,
+            borderRadius: 13,
+            border: "none",
+            background: C.gold,
+            color: C.midnight,
+            fontSize: 17,
+            fontWeight: 800,
+            cursor: "pointer",
+            fontFamily: HEAD_FONT,
+          }}
+        >
           {last ? "Let's Go!" : "Next Sport"}
         </button>
       </div>

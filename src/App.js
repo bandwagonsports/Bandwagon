@@ -17,8 +17,16 @@ import ScheduleTab, { AllSchedule } from "./components/ScheduleTab";
 import RosterTab from "./components/RosterTab";
 import WaterCoolerTab from "./components/WaterCoolerTab";
 
-const MEAT_FALLBACK = { whatYouMissed: "Recap is warming up. Try again in a minute.", hotTakes: null, waterCooler: "Nothing at the cooler yet. Check back shortly." };
-const MEAT_OFFLINE  = { whatYouMissed: "You're offline. The recap will load when you're back online.", hotTakes: null, waterCooler: "You're offline. Talking points will load when you're back online." };
+const MEAT_FALLBACK = {
+  whatYouMissed: "Recap is warming up. Try again in a minute.",
+  hotTakes: null,
+  waterCooler: "Nothing at the cooler yet. Check back shortly.",
+};
+const MEAT_OFFLINE = {
+  whatYouMissed: "You're offline. The recap will load when you're back online.",
+  hotTakes: null,
+  waterCooler: "You're offline. Talking points will load when you're back online.",
+};
 
 /**
  * Fetch JSON. When there's no connection the service worker (public/sw.js) answers with the last
@@ -37,10 +45,14 @@ async function getJSON(url, fresh) {
 function useOnline() {
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
   useEffect(() => {
-    const on = () => setOnline(true), off = () => setOnline(false);
+    const on = () => setOnline(true),
+      off = () => setOnline(false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
-    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
   }, []);
   return online;
 }
@@ -61,30 +73,30 @@ export default function Bandwagon() {
   const online = useOnline();
 
   // ── Picks + onboarding
-  const [screen,    setScreen]    = useState(saved.screen);
-  const [groups,    setGroups]    = useState(saved.groups);  // chosen sports ("NFL", "SOCCER", ...)
-  const [picks,     setPicks]     = useState(saved.picks);   // chosen teams, with names + colors
+  const [screen, setScreen] = useState(saved.screen);
+  const [groups, setGroups] = useState(saved.groups); // chosen sports ("NFL", "SOCCER", ...)
+  const [picks, setPicks] = useState(saved.picks); // chosen teams, with names + colors
   const [sportStep, setSportStep] = useState(0);
 
   // ── App state
-  const [activeTab,    setActiveTab]    = useState("Home");
-  const [activeKey,    setActiveKey]    = useState(null);   // null = default view, "all" = My Teams, else "NFL:21"
-  const [streakOpen,   setStreakOpen]   = useState(false);
+  const [activeTab, setActiveTab] = useState("Home");
+  const [activeKey, setActiveKey] = useState(null); // null = default view, "all" = My Teams, else "NFL:21"
+  const [streakOpen, setStreakOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [bumping,      setBumping]      = useState(false);
-  const [streak,       setStreak]       = useState(saved.streak);
-  const [checkedIn,    setCheckedIn]    = useState(saved.checkedIn);
-  const [lastCheckIn,  setLastCheckIn]  = useState(saved.lastCheckIn);
-  const [toast,        setToast]        = useState(null);
+  const [bumping, setBumping] = useState(false);
+  const [streak, setStreak] = useState(saved.streak);
+  const [checkedIn, setCheckedIn] = useState(saved.checkedIn);
+  const [lastCheckIn, setLastCheckIn] = useState(saved.lastCheckIn);
+  const [toast, setToast] = useState(null);
 
   // ── Loaded data, per team key: { data, error, loading, at }
   const [scoresMap, setScoresMap] = useState({});
-  const [meatMap,   setMeatMap]   = useState({});
+  const [meatMap, setMeatMap] = useState({});
 
-  const [manage,       setManage]       = useState(null);   // { key } while the "Your teams" panel is open
+  const [manage, setManage] = useState(null); // { key } while the "Your teams" panel is open
 
-  const streakBtnRef    = useRef(null);
-  const settingsBtnRef  = useRef(null);
+  const streakBtnRef = useRef(null);
+  const settingsBtnRef = useRef(null);
   const manageReturnRef = useRef(null); // where focus goes when the "Your teams" panel closes
 
   // ── Persist picks + streak
@@ -102,25 +114,28 @@ export default function Bandwagon() {
   // ── Which teams, and which one is showing
   // In the user's own order (new picks go at the end; "Your teams" panel reorders them)
   // Memoized so it only changes when the picks do (the loading effects below depend on it)
-  const allTeams = useMemo(() => picks.map(p => ({ sp: p.sport, tid: p.id, t: p, key: `${p.sport}:${p.id}` })), [picks]);
+  const allTeams = useMemo(
+    () => picks.map(p => ({ sp: p.sport, tid: p.id, t: p, key: `${p.sport}:${p.id}` })),
+    [picks],
+  );
   // "Done" on the sports/team screens appears once a team in a chosen sport is already picked
   const canFinish = picks.some(p => groups.includes(groupOf(p.sport)));
-  const multi  = allTeams.length > 1;
-  const valid  = activeKey === "all" ? multi : allTeams.some(x => x.key === activeKey);
+  const multi = allTeams.length > 1;
+  const valid = activeKey === "all" ? multi : allTeams.some(x => x.key === activeKey);
   const curKey = valid ? activeKey : multi ? "all" : allTeams[0]?.key || null;
-  const isAll  = curKey === "all";
-  const cur    = isAll ? null : allTeams.find(x => x.key === curKey) || null;
-  const team   = cur?.t || null;
-  const sport  = cur?.sp || null;
-  const tc     = team?.color  || C.blue;
-  const ta     = team?.accent || C.gold;
+  const isAll = curKey === "all";
+  const cur = isAll ? null : allTeams.find(x => x.key === curKey) || null;
+  const team = cur?.t || null;
+  const sport = cur?.sp || null;
+  const tc = team?.color || C.blue;
+  const ta = team?.accent || C.gold;
 
   const sc = cur ? scoresMap[cur.key] : null;
-  const scores        = sc?.data || null;
+  const scores = sc?.data || null;
   const scoresLoading = !!cur && !scores && !sc?.error;
-  const scoresError   = !!sc?.error && !scores;
+  const scoresError = !!sc?.error && !scores;
   const mm = cur ? meatMap[cur.key] : null;
-  const meat        = mm?.data || null;
+  const meat = mm?.data || null;
   const meatLoading = !!cur && (!mm || mm.loading);
 
   // ── Loaders (keep old data on screen while refreshing)
@@ -128,7 +143,10 @@ export default function Bandwagon() {
     setScoresMap(m => ({ ...m, [x.key]: { ...m[x.key], loading: true } }));
     try {
       const { data, offline, savedAt } = await getJSON(`/api/scores?teamId=${x.tid}&sport=${x.sp}`, fresh);
-      setScoresMap(m => ({ ...m, [x.key]: { data, error: false, loading: false, offline, at: offline ? savedAt : Date.now() } }));
+      setScoresMap(m => ({
+        ...m,
+        [x.key]: { data, error: false, loading: false, offline, at: offline ? savedAt : Date.now() },
+      }));
     } catch {
       setScoresMap(m => ({ ...m, [x.key]: { ...m[x.key], error: true, loading: false, at: m[x.key]?.at } }));
     }
@@ -136,20 +154,31 @@ export default function Bandwagon() {
 
   const loadMeat = useCallback(async (x, fresh = false) => {
     setMeatMap(m => ({ ...m, [x.key]: { ...m[x.key], loading: true } }));
-    let data, offline = false;
-    try { ({ data, offline } = await getJSON(`/api/get-meat?teamId=${x.tid}&sport=${x.sp}`, fresh)); }
-    catch { data = navigator.onLine === false ? MEAT_OFFLINE : MEAT_FALLBACK; offline = navigator.onLine === false; }
+    let data,
+      offline = false;
+    try {
+      ({ data, offline } = await getJSON(`/api/get-meat?teamId=${x.tid}&sport=${x.sp}`, fresh));
+    } catch {
+      data = navigator.onLine === false ? MEAT_OFFLINE : MEAT_FALLBACK;
+      offline = navigator.onLine === false;
+    }
     // Keep a recap already on screen rather than replacing it with a stand-in message
-    setMeatMap(m => ({ ...m, [x.key]: (data === MEAT_FALLBACK || data === MEAT_OFFLINE) && m[x.key]?.data && !m[x.key].fallback
-      ? { ...m[x.key], loading: false }
-      : { data, loading: false, offline, fallback: data === MEAT_FALLBACK || data === MEAT_OFFLINE } }));
+    setMeatMap(m => ({
+      ...m,
+      [x.key]:
+        (data === MEAT_FALLBACK || data === MEAT_OFFLINE) && m[x.key]?.data && !m[x.key].fallback
+          ? { ...m[x.key], loading: false }
+          : { data, loading: false, offline, fallback: data === MEAT_FALLBACK || data === MEAT_OFFLINE },
+    }));
   }, []);
 
   // Scores for every team (the My Teams overview needs them all; they're small and cached for 5 min).
   // Re-runs whenever scoresMap changes too, but only teams with no entry yet are fetched, so that's a no-op.
   useEffect(() => {
     if (screen !== "app") return;
-    allTeams.forEach(x => { if (!scoresMap[x.key]) loadScores(x); });
+    allTeams.forEach(x => {
+      if (!scoresMap[x.key]) loadScores(x);
+    });
   }, [allTeams, screen, scoresMap, loadScores]);
 
   // AI recap only for the team being viewed (again, only when it has no entry yet)
@@ -158,9 +187,10 @@ export default function Bandwagon() {
     loadMeat(cur);
   }, [cur, screen, meatMap, loadMeat]);
 
-  const shown   = isAll ? allTeams : cur ? [cur] : [];
-  const busy    = shown.some(x => scoresMap[x.key]?.loading) || (!!cur && !!mm?.loading && !!mm?.data);
-  const updated = shown.length && shown.every(x => scoresMap[x.key]?.at) ? Math.min(...shown.map(x => scoresMap[x.key].at)) : null;
+  const shown = isAll ? allTeams : cur ? [cur] : [];
+  const busy = shown.some(x => scoresMap[x.key]?.loading) || (!!cur && !!mm?.loading && !!mm?.data);
+  const updated =
+    shown.length && shown.every(x => scoresMap[x.key]?.at) ? Math.min(...shown.map(x => scoresMap[x.key].at)) : null;
   const offline = !online || shown.some(x => scoresMap[x.key]?.offline);
   // Taps closer together than REFRESH_MIN_MS are ignored (coming back online always refreshes)
   const lastRefresh = useRef(null);
@@ -174,8 +204,14 @@ export default function Bandwagon() {
   // Back online after showing saved data: fetch fresh copies of what's on screen
   const wasOffline = useRef(false);
   useEffect(() => {
-    if (!online) { wasOffline.current = true; return; }
-    if (wasOffline.current && screen === "app") { wasOffline.current = false; refresh(true); }
+    if (!online) {
+      wasOffline.current = true;
+      return;
+    }
+    if (wasOffline.current && screen === "app") {
+      wasOffline.current = false;
+      refresh(true);
+    }
     // Intentionally only [online]: this reacts to the connection changing, not to screen or data changes.
     // `refresh` is a new function every render, and adding `screen` would fire a refresh when someone
     // finishes onboarding after having been offline, which this was never meant to do.
@@ -192,7 +228,12 @@ export default function Bandwagon() {
     setBumping(true);
     setTimeout(() => setBumping(false), 600);
     const badge = BADGES.find(b => b.days === next);
-    if (badge) setToast(<><span aria-hidden="true">{badge.emoji} </span>Badge unlocked: {badge.label}!</>);
+    if (badge)
+      setToast(
+        <>
+          <span aria-hidden="true">{badge.emoji} </span>Badge unlocked: {badge.label}!
+        </>,
+      );
   }
   function tapStreak() {
     checkIn();
@@ -217,7 +258,7 @@ export default function Bandwagon() {
 
   // ── Onboarding / settings actions
   function toggleSport(id) {
-    setGroups(p => p.includes(id) ? p.filter(s => s !== id) : [...p, id]);
+    setGroups(p => (p.includes(id) ? p.filter(s => s !== id) : [...p, id]));
   }
   function toggleTeam(team) {
     setPicks(p => {
@@ -300,73 +341,183 @@ export default function Bandwagon() {
     if (!allTeams.length) {
       return (
         <div style={{ textAlign: "center", padding: "60px 20px", color: C.dusty }}>
-          <div aria-hidden="true" style={{ fontSize: 38, marginBottom: 12 }}>🏆</div>
+          <div aria-hidden="true" style={{ fontSize: 38, marginBottom: 12 }}>
+            🏆
+          </div>
           <h1 style={{ fontSize: 18, fontWeight: 800, color: C.cream, marginBottom: 12 }}>No teams picked yet</h1>
-          <button className="btn" onClick={editTeams} style={{ background: C.gold, color: C.midnight, fontFamily: HEAD_FONT }}>Pick Teams</button>
+          <button
+            className="btn"
+            onClick={editTeams}
+            style={{ background: C.gold, color: C.midnight, fontFamily: HEAD_FONT }}
+          >
+            Pick Teams
+          </button>
         </div>
       );
     }
-    const bar = <UpdatedBar at={updated} busy={busy} offline={offline} onRefresh={() => refresh()}now={now} />;
+    const bar = <UpdatedBar at={updated} busy={busy} offline={offline} onRefresh={() => refresh()} now={now} />;
     if (isAll) {
-      if (activeTab === "Home")     return <>{bar}<MyTeams teams={allTeams} scoresMap={scoresMap} onOpen={openTeamHome} onToast={setToast} now={now} /></>;
-      if (activeTab === "Schedule") return <>{bar}<AllSchedule teams={allTeams} scoresMap={scoresMap} now={now} /></>;
-      return <PickTeam teams={allTeams} what={activeTab === "Roster" ? "roster" : "hot takes and talking points"} onPick={pickTeam} />;
+      if (activeTab === "Home")
+        return (
+          <>
+            {bar}
+            <MyTeams teams={allTeams} scoresMap={scoresMap} onOpen={openTeamHome} onToast={setToast} now={now} />
+          </>
+        );
+      if (activeTab === "Schedule")
+        return (
+          <>
+            {bar}
+            <AllSchedule teams={allTeams} scoresMap={scoresMap} now={now} />
+          </>
+        );
+      return (
+        <PickTeam
+          teams={allTeams}
+          what={activeTab === "Roster" ? "roster" : "hot takes and talking points"}
+          onPick={pickTeam}
+        />
+      );
     }
-    if (activeTab === "Home") return (
-      <>
-        <h1 className="sr-only">{team.full || team.name}</h1>
-        {bar}
-        <TeamHome team={team} onToast={setToast} sport={sport} tc={tc} scores={scores} scoresLoading={scoresLoading} scoresError={scoresError}
-          meat={meat} meatLoading={meatLoading} onSeeTakes={() => changeTab("Water Cooler")} now={now} />
-        {/* One team only: there's no "All" overview, so the Weekly Wrap goes here */}
-        {allTeams.length === 1 && <WeeklyWrap teams={allTeams} scoresMap={scoresMap} now={now} onToast={setToast} />}
-      </>
-    );
-    if (activeTab === "Schedule") return (
-      <>
-        <h1 className="sr-only">{team.name} schedule</h1>
-        {bar}
-        <ScheduleTab key={curKey} team={team} tc={tc} ta={ta} scores={scores} scoresLoading={scoresLoading} scoresError={scoresError} now={now} />
-      </>
-    );
-    if (activeTab === "Roster") return <RosterTab key={curKey} teamKey={curKey} team={team} sport={sport} tc={tc} ta={ta} />;
+    if (activeTab === "Home")
+      return (
+        <>
+          <h1 className="sr-only">{team.full || team.name}</h1>
+          {bar}
+          <TeamHome
+            team={team}
+            onToast={setToast}
+            sport={sport}
+            tc={tc}
+            scores={scores}
+            scoresLoading={scoresLoading}
+            scoresError={scoresError}
+            meat={meat}
+            meatLoading={meatLoading}
+            onSeeTakes={() => changeTab("Water Cooler")}
+            now={now}
+          />
+          {/* One team only: there's no "All" overview, so the Weekly Wrap goes here */}
+          {allTeams.length === 1 && <WeeklyWrap teams={allTeams} scoresMap={scoresMap} now={now} onToast={setToast} />}
+        </>
+      );
+    if (activeTab === "Schedule")
+      return (
+        <>
+          <h1 className="sr-only">{team.name} schedule</h1>
+          {bar}
+          <ScheduleTab
+            key={curKey}
+            team={team}
+            tc={tc}
+            ta={ta}
+            scores={scores}
+            scoresLoading={scoresLoading}
+            scoresError={scoresError}
+            now={now}
+          />
+        </>
+      );
+    if (activeTab === "Roster")
+      return <RosterTab key={curKey} teamKey={curKey} team={team} sport={sport} tc={tc} ta={ta} />;
     return <WaterCoolerTab team={team} meat={meat} meatLoading={meatLoading} onToast={setToast} />;
   }
 
   // ─── Render ─────────────────────────────────────────────────────────────
   const inApp = screen === "app";
   return (
-    <div style={{ fontFamily: HEAD_FONT, background: C.bg, minHeight: "100vh", color: C.cream, maxWidth: 430, margin: "0 auto", position: "relative", display: "flex", flexDirection: "column", paddingBottom: inApp ? "calc(64px + env(safe-area-inset-bottom))" : 0 }}>
+    <div
+      style={{
+        fontFamily: HEAD_FONT,
+        background: C.bg,
+        minHeight: "100vh",
+        color: C.cream,
+        maxWidth: 430,
+        margin: "0 auto",
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        paddingBottom: inApp ? "calc(64px + env(safe-area-inset-bottom))" : 0,
+      }}
+    >
       <style>{CSS}</style>
 
       {screen === "sports" && (
-        <SportsScreen groups={groups} onToggle={toggleSport} onContinue={() => { setSportStep(0); setScreen("teams"); }}
-          onDone={canFinish ? finishOnboarding : undefined} />
+        <SportsScreen
+          groups={groups}
+          onToggle={toggleSport}
+          onContinue={() => {
+            setSportStep(0);
+            setScreen("teams");
+          }}
+          onDone={canFinish ? finishOnboarding : undefined}
+        />
       )}
 
       {screen === "teams" && (
-        <TeamsScreen groups={groups} picks={picks} step={sportStep} setStep={setSportStep}
-          onToggle={toggleTeam} onBack={() => setScreen("sports")} onDone={finishOnboarding} canFinishEarly={canFinish} />
+        <TeamsScreen
+          groups={groups}
+          picks={picks}
+          step={sportStep}
+          setStep={setSportStep}
+          onToggle={toggleTeam}
+          onBack={() => setScreen("sports")}
+          onDone={finishOnboarding}
+          canFinishEarly={canFinish}
+        />
       )}
 
       {inApp && (
         <>
-          <Header ref={streakBtnRef} tint={isAll ? C.blue : tc} streak={streak} checkedIn={checkedIn} bumping={bumping}
-            streakOpen={streakOpen} onStreak={tapStreak} settingsBtnRef={settingsBtnRef}
-            onSettings={() => { setStreakOpen(false); setSettingsOpen(true); }}
-            teams={allTeams} curKey={curKey} onPick={pickTeam} onAdd={addTeams} onManage={openManage} />
+          <Header
+            ref={streakBtnRef}
+            tint={isAll ? C.blue : tc}
+            streak={streak}
+            checkedIn={checkedIn}
+            bumping={bumping}
+            streakOpen={streakOpen}
+            onStreak={tapStreak}
+            settingsBtnRef={settingsBtnRef}
+            onSettings={() => {
+              setStreakOpen(false);
+              setSettingsOpen(true);
+            }}
+            teams={allTeams}
+            curKey={curKey}
+            onPick={pickTeam}
+            onAdd={addTeams}
+            onManage={openManage}
+          />
           <main style={{ flex: 1, padding: "14px 16px 28px" }}>{content()}</main>
           <BottomNav tabs={TABS} active={activeTab} onChange={changeTab} />
           {streakOpen && (
-            <StreakDrawer streak={streak} checkedIn={checkedIn} onCheckIn={checkIn} onClose={() => setStreakOpen(false)} returnFocusRef={streakBtnRef} />
+            <StreakDrawer
+              streak={streak}
+              checkedIn={checkedIn}
+              onCheckIn={checkIn}
+              onClose={() => setStreakOpen(false)}
+              returnFocusRef={streakBtnRef}
+            />
           )}
           {settingsOpen && (
-            <SettingsSheet onClose={() => setSettingsOpen(false)} onEditTeams={editTeams} onClearData={clearData} returnFocusRef={settingsBtnRef}
-              onManageTeams={allTeams.length ? () => openManage(null, settingsBtnRef.current) : undefined} />
+            <SettingsSheet
+              onClose={() => setSettingsOpen(false)}
+              onEditTeams={editTeams}
+              onClearData={clearData}
+              returnFocusRef={settingsBtnRef}
+              onManageTeams={allTeams.length ? () => openManage(null, settingsBtnRef.current) : undefined}
+            />
           )}
           {manage && (
-            <ManageTeamsSheet teams={allTeams} highlightKey={manage.key} onMove={moveTeam} onRemove={removeTeam}
-              onAdd={addTeams} onClose={closeManage} returnFocusRef={manageReturnRef} />
+            <ManageTeamsSheet
+              teams={allTeams}
+              highlightKey={manage.key}
+              onMove={moveTeam}
+              onRemove={removeTeam}
+              onAdd={addTeams}
+              onClose={closeManage}
+              returnFocusRef={manageReturnRef}
+            />
           )}
         </>
       )}

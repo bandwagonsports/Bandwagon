@@ -4,23 +4,40 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-for (const k of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN", "GEMINI_MODEL", "GEMINI_FALLBACK_MODEL"]) delete process.env[k];
+for (const k of [
+  "UPSTASH_REDIS_REST_URL",
+  "UPSTASH_REDIS_REST_TOKEN",
+  "KV_REST_API_URL",
+  "KV_REST_API_TOKEN",
+  "GEMINI_MODEL",
+  "GEMINI_FALLBACK_MODEL",
+])
+  delete process.env[k];
 process.env.GEMINI_API_KEY = "test-not-real";
 
 const RECAP = {
   whatYouMissed: "The Eagles beat the Cowboys 39-38.",
-  hotTakes: ["OFFENSE", "DEFENSE", "COACHING", "MOMENTUM", "OVERALL"].map(label => ({ label, rating: "B", take: "Fine." })),
+  hotTakes: ["OFFENSE", "DEFENSE", "COACHING", "MOMENTUM", "OVERALL"].map(label => ({
+    label,
+    rating: "B",
+    take: "Fine.",
+  })),
   waterCooler: ["One-point win over Dallas.", "Next up: the Giants."],
 };
-const geminiOk = (modelVersion, body = RECAP) => new Response(JSON.stringify({
-  modelVersion, candidates: [{ content: { parts: [{ text: JSON.stringify(body) }] } }],
-}), { status: 200 });
+const geminiOk = (modelVersion, body = RECAP) =>
+  new Response(
+    JSON.stringify({
+      modelVersion,
+      candidates: [{ content: { parts: [{ text: JSON.stringify(body) }] } }],
+    }),
+    { status: 200 },
+  );
 const geminiErr = (status, message) => new Response(JSON.stringify({ error: { code: status, message } }), { status });
 
 // Per test: how fake Google answers each model. Default: every model answers as itself.
 let google = {};
 const geminiCalls = [];
-globalThis.fetch = async (url) => {
+globalThis.fetch = async url => {
   const u = String(url);
   const m = u.match(/models\/([^:]+):generateContent/);
   if (m) {
@@ -28,16 +45,33 @@ globalThis.fetch = async (url) => {
     return (google[m[1]] || (() => geminiOk(m[1])))();
   }
   if (u.endsWith("/football/nfl/teams?limit=1000")) {
-    return Response.json({ sports: [{ leagues: [{ teams: [{ team: { id: "21", name: "Eagles", displayName: "Philadelphia Eagles" } }] }] }] });
+    return Response.json({
+      sports: [{ leagues: [{ teams: [{ team: { id: "21", name: "Eagles", displayName: "Philadelphia Eagles" } }] }] }],
+    });
   }
   if (u.includes("/football/nfl/teams/21/schedule")) {
-    return Response.json({ team: { displayName: "Philadelphia Eagles" }, events: [{
-      id: "1", date: new Date(Date.now() - 3 * 86400000).toISOString(),
-      competitions: [{ status: { type: { completed: true, state: "post" } }, competitors: [
-        { team: { id: "21", displayName: "Philadelphia Eagles" }, homeAway: "away", score: "39" },
-        { team: { id: "6", displayName: "Dallas Cowboys", abbreviation: "DAL" }, homeAway: "home", score: "38" },
-      ] }],
-    }] });
+    return Response.json({
+      team: { displayName: "Philadelphia Eagles" },
+      events: [
+        {
+          id: "1",
+          date: new Date(Date.now() - 3 * 86400000).toISOString(),
+          competitions: [
+            {
+              status: { type: { completed: true, state: "post" } },
+              competitors: [
+                { team: { id: "21", displayName: "Philadelphia Eagles" }, homeAway: "away", score: "39" },
+                {
+                  team: { id: "6", displayName: "Dallas Cowboys", abbreviation: "DAL" },
+                  homeAway: "home",
+                  score: "38",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
   }
   return new Response("{}", { status: 404 });
 };
@@ -47,15 +81,29 @@ const limits = await import("../api/_limits.js");
 
 function mockRes() {
   return {
-    statusCode: 200, headers: {}, body: undefined,
-    setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
-    status(c) { this.statusCode = c; return this; },
-    json(b) { this.body = b; return this; },
-    end() { return this; },
+    statusCode: 200,
+    headers: {},
+    body: undefined,
+    setHeader(k, v) {
+      this.headers[k.toLowerCase()] = v;
+    },
+    status(c) {
+      this.statusCode = c;
+      return this;
+    },
+    json(b) {
+      this.body = b;
+      return this;
+    },
+    end() {
+      return this;
+    },
   };
 }
 let errors = [];
-const realError = console.error, realLog = console.log, realWarn = console.warn;
+const realError = console.error,
+  realLog = console.log,
+  realWarn = console.warn;
 async function recap() {
   errors = [];
   console.error = (...a) => errors.push(a.join(" "));
@@ -65,11 +113,18 @@ async function recap() {
     await meat({ method: "GET", url: "/api/get-meat?teamId=21&sport=NFL", headers: { "x-real-ip": "7.7.7.7" } }, res);
     return res;
   } finally {
-    console.error = realError; console.log = realLog; console.warn = realWarn;
+    console.error = realError;
+    console.log = realLog;
+    console.warn = realWarn;
   }
 }
 
-beforeEach(() => { google = {}; geminiCalls.length = 0; limits.resetMemory(); limits.resetBudget(); });
+beforeEach(() => {
+  google = {};
+  geminiCalls.length = 0;
+  limits.resetMemory();
+  limits.resetBudget();
+});
 
 test("classifyModelError: retired/missing vs no access vs ordinary errors", () => {
   assert.equal(classifyModelError(404, "models/gemini-x is not found for API version v1beta"), "missing");
@@ -98,12 +153,16 @@ test("defaults: 3.5-flash-lite first, 2.5-flash-lite only as fallback", async ()
 });
 
 test("primary returns 404: loud MODEL UNAVAILABLE log, fallback still makes the recap", async () => {
-  google["gemini-3.5-flash-lite"] = () => geminiErr(404, "models/gemini-3.5-flash-lite is not found for API version v1beta");
+  google["gemini-3.5-flash-lite"] = () =>
+    geminiErr(404, "models/gemini-3.5-flash-lite is not found for API version v1beta");
   const res = await recap();
   assert.equal(res.statusCode, 200);
   assert.match(res.body.whatYouMissed, /Eagles/);
   assert.ok(geminiCalls.includes("gemini-2.5-flash-lite"));
-  assert.ok(errors.some(e => /MODEL UNAVAILABLE: gemini-3\.5-flash-lite returned 404/.test(e) && /GEMINI_MODEL/.test(e)), errors.join("\n"));
+  assert.ok(
+    errors.some(e => /MODEL UNAVAILABLE: gemini-3\.5-flash-lite returned 404/.test(e) && /GEMINI_MODEL/.test(e)),
+    errors.join("\n"),
+  );
 });
 
 test("primary says deprecated (400): treated as missing, logged loudly", async () => {

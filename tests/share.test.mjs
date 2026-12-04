@@ -4,7 +4,15 @@ import assert from "node:assert/strict";
 import { recapShare, takeShare, pointsShare, withLink, shareOrCopy, isShareable, SITE_URL } from "../src/share.js";
 
 const eagles = { name: "Eagles", full: "Philadelphia Eagles" };
-const game = { completed: true, result: "W", teamScore: 39, oppScore: 38, homeAway: "away", oppAbbr: "DAL", opponent: "Dallas Cowboys" };
+const game = {
+  completed: true,
+  result: "W",
+  teamScore: 39,
+  oppScore: 38,
+  homeAway: "away",
+  oppAbbr: "DAL",
+  opponent: "Dallas Cowboys",
+};
 
 test("recap text: score line, recap, and an honest AI note; no tracking in the link", () => {
   const item = recapShare(eagles, "NFL", game, "  The Eagles won a thriller.  ");
@@ -18,7 +26,10 @@ test("recap text: score line, recap, and an honest AI note; no tracking in the l
 });
 
 test("hot take and talking points text", () => {
-  assert.match(takeShare(eagles, { label: "Offense", rating: "B+", take: "Moved the ball." }).text, /^Eagles hot take · Offense: B\+\nMoved the ball\./);
+  assert.match(
+    takeShare(eagles, { label: "Offense", rating: "B+", take: "Moved the ball." }).text,
+    /^Eagles hot take · Offense: B\+\nMoved the ball\./,
+  );
   const pts = pointsShare(eagles, "- One\n- Two\n");
   assert.match(pts.text, /^Eagles talking points\n• One\n• Two\n/);
 });
@@ -34,26 +45,49 @@ const item = { title: "T", text: "Body" };
 
 test("uses the share menu when the browser has one, with the plain link", async () => {
   let got;
-  const nav = { share: async d => { got = d; } };
+  const nav = {
+    share: async d => {
+      got = d;
+    },
+  };
   assert.equal(await shareOrCopy(item, { nav }), "shared");
   assert.deepEqual(got, { title: "T", text: "Body", url: SITE_URL });
 });
 
 test("closing the share menu is not an error and copies nothing", async () => {
   let copied = false;
-  const nav = { share: async () => { throw Object.assign(new Error("x"), { name: "AbortError" }); }, clipboard: { writeText: async () => { copied = true; } } };
+  const nav = {
+    share: async () => {
+      throw Object.assign(new Error("x"), { name: "AbortError" });
+    },
+    clipboard: {
+      writeText: async () => {
+        copied = true;
+      },
+    },
+  };
   assert.equal(await shareOrCopy(item, { nav }), "cancelled");
   assert.equal(copied, false);
 });
 
 test("no share menu: copies text plus link", async () => {
   let copied;
-  const nav = { clipboard: { writeText: async t => { copied = t; } } };
+  const nav = {
+    clipboard: {
+      writeText: async t => {
+        copied = t;
+      },
+    },
+  };
   assert.equal(await shareOrCopy(item, { nav }), "copied");
   assert.equal(copied, `Body\n${SITE_URL}`);
 });
 
 test("nothing works: reports failed", async () => {
-  const doc = { createElement() { throw new Error("no DOM"); } };
+  const doc = {
+    createElement() {
+      throw new Error("no DOM");
+    },
+  };
   assert.equal(await shareOrCopy(item, { nav: {}, doc }), "failed");
 });

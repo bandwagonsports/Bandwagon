@@ -8,15 +8,19 @@ import { useDialog } from "./common";
 
 const cache = new Map(); // "NFL:21" -> roster response, kept while the page is open
 
-const fold = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const fold = s =>
+  String(s ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
 
 export default function RosterTab({ teamKey, team, sport, tc, ta }) {
-  const [data, setData]       = useState(() => cache.get(teamKey) || null);
+  const [data, setData] = useState(() => cache.get(teamKey) || null);
   const [loading, setLoading] = useState(!cache.has(teamKey));
-  const [error, setError]     = useState(null);
+  const [error, setError] = useState(null);
   const [openPos, setOpenPos] = useState(null);
-  const [query, setQuery]     = useState("");
-  const [player, setPlayer]   = useState(null); // { p, group } shown in the detail card
+  const [query, setQuery] = useState("");
+  const [player, setPlayer] = useState(null); // { p, group } shown in the detail card
   const openerRef = useRef(null);
 
   useEffect(() => {
@@ -34,14 +38,23 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
       }
       if (!cancelled) setLoading(false);
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [teamKey, team.id, sport]);
 
   const groups = data?.roster || [];
   const q = fold(query.trim());
   // Searching: every matching player, still grouped by position and in depth order
   const matches = q
-    ? groups.map(g => ({ ...g, players: g.players.filter(p => fold(`${p.name} ${p.number ?? ""} ${p.position} ${p.positionName ?? ""}`).includes(q)) })).filter(g => g.players.length)
+    ? groups
+        .map(g => ({
+          ...g,
+          players: g.players.filter(p =>
+            fold(`${p.name} ${p.number ?? ""} ${p.position} ${p.positionName ?? ""}`).includes(q),
+          ),
+        }))
+        .filter(g => g.players.length)
     : null;
   const total = matches ? matches.reduce((n, g) => n + g.players.length, 0) : 0;
 
@@ -51,45 +64,113 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
   }
 
   const row = (p, group, pi) => (
-    <button key={p.id || pi} className="ai card" onClick={e => openPlayer(e, p, group)} aria-haspopup="dialog"
-      style={{ display: "flex", width: "100%", textAlign: "left", alignItems: "center", gap: 10, padding: "11px 14px", marginBottom: 6, border: `1px solid ${C.dusty}22`, cursor: "pointer", color: C.cream, animationDelay: `${Math.min(pi, 10) * 0.03}s` }}>
-      <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 9, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: readableOn(tc, ta), flexShrink: 0 }}>
+    <button
+      key={p.id || pi}
+      className="ai card"
+      onClick={e => openPlayer(e, p, group)}
+      aria-haspopup="dialog"
+      style={{
+        display: "flex",
+        width: "100%",
+        textAlign: "left",
+        alignItems: "center",
+        gap: 10,
+        padding: "11px 14px",
+        marginBottom: 6,
+        border: `1px solid ${C.dusty}22`,
+        cursor: "pointer",
+        color: C.cream,
+        animationDelay: `${Math.min(pi, 10) * 0.03}s`,
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 9,
+          background: tc,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: 11,
+          fontWeight: 900,
+          color: readableOn(tc, ta),
+          flexShrink: 0,
+        }}
+      >
         {p.number ? `#${p.number}` : group.substring(0, 2).toUpperCase()}
       </span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span className="blk" style={{ fontSize: 15, fontWeight: 800 }}>{p.name || "Unknown"}</span>
+        <span className="blk" style={{ fontSize: 15, fontWeight: 800 }}>
+          {p.name || "Unknown"}
+        </span>
         <span className="blk" style={{ fontSize: 11, color: C.dusty, fontFamily: BODY_FONT }}>
-          {p.position}{p.age ? ` · Age ${p.age}` : ""}
+          {p.position}
+          {p.age ? ` · Age ${p.age}` : ""}
         </span>
       </span>
-      {p.injury && <span className="pill" style={{ background: C.red + "33", color: C.redText, flexShrink: 0 }}>{p.injury}</span>}
+      {p.injury && (
+        <span className="pill" style={{ background: C.red + "33", color: C.redText, flexShrink: 0 }}>
+          {p.injury}
+        </span>
+      )}
     </button>
   );
 
   return (
     <div>
-      <h1 style={{ fontSize: 26, fontWeight: 900, marginBottom: 4, letterSpacing: -0.5, color: C.cream }}>{team.name} Roster</h1>
-      <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 14 }}>{isSoccer(sport) ? "Squad by position" : `${sportLabel(sport)} depth chart`} — tap a position to expand, or a player for details.</p>
+      <h1 style={{ fontSize: 26, fontWeight: 900, marginBottom: 4, letterSpacing: -0.5, color: C.cream }}>
+        {team.name} Roster
+      </h1>
+      <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 14 }}>
+        {isSoccer(sport) ? "Squad by position" : `${sportLabel(sport)} depth chart`} — tap a position to expand, or a
+        player for details.
+      </p>
 
       {groups.length > 0 && (
         <label style={{ position: "relative", display: "block", marginBottom: 14 }}>
           <span className="sr-only">Search players</span>
-          <Search size={16} color={C.dusty} aria-hidden="true" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} />
-          <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by name, number or position"
-            autoComplete="off" spellCheck="false"
-            style={{ width: "100%", padding: "11px 12px 11px 36px", borderRadius: 12, border: `1px solid ${C.dusty}44`, background: C.bgCard, color: C.cream, fontFamily: BODY_FONT, fontSize: 15 }} />
+          <Search
+            size={16}
+            color={C.dusty}
+            aria-hidden="true"
+            style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }}
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Search by name, number or position"
+            autoComplete="off"
+            spellCheck="false"
+            style={{
+              width: "100%",
+              padding: "11px 12px 11px 36px",
+              borderRadius: 12,
+              border: `1px solid ${C.dusty}44`,
+              background: C.bgCard,
+              color: C.cream,
+              fontFamily: BODY_FONT,
+              fontSize: 15,
+            }}
+          />
         </label>
       )}
 
       {loading && (
         <div style={{ padding: "40px 20px", textAlign: "center" }}>
-          <div className="pulse" style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT }}>Loading roster...</div>
+          <div className="pulse" style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT }}>
+            Loading roster...
+          </div>
         </div>
       )}
 
       {error && (
         <div className="card" style={{ padding: 16, border: `1px solid ${C.red}44`, textAlign: "center" }}>
-          <div role="alert" style={{ fontSize: 13, color: C.redText, fontFamily: BODY_FONT }}>{error}</div>
+          <div role="alert" style={{ fontSize: 13, color: C.redText, fontFamily: BODY_FONT }}>
+            {error}
+          </div>
         </div>
       )}
 
@@ -101,7 +182,18 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
           </p>
           {matches.map(g => (
             <div key={g.pos} style={{ marginBottom: 10 }}>
-              <h2 style={{ fontSize: 11, fontWeight: 800, color: C.dusty, letterSpacing: 1, marginBottom: 6, fontFamily: BODY_FONT }}>{g.pos.toUpperCase()}</h2>
+              <h2
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: C.dusty,
+                  letterSpacing: 1,
+                  marginBottom: 6,
+                  fontFamily: BODY_FONT,
+                }}
+              >
+                {g.pos.toUpperCase()}
+              </h2>
               {g.players.map((p, pi) => row(p, g.pos, pi))}
             </div>
           ))}
@@ -109,24 +201,55 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
       )}
 
       {/* Positions (collapsed) */}
-      {!matches && groups.map((group, gi) => (
-        <div key={gi} style={{ marginBottom: 8 }}>
-          <button onClick={() => setOpenPos(openPos === gi ? null : gi)} aria-expanded={openPos === gi}
-            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", background: openPos === gi ? "#0d1e2a" : C.bgCard, border: `1px solid ${openPos === gi ? C.blue + "55" : C.dusty + "22"}`, borderRadius: 10, padding: "7px 12px", cursor: "pointer", marginBottom: openPos === gi ? 5 : 0 }}>
-            <span style={{ fontSize: 14, fontWeight: 800, color: openPos === gi ? C.blueText : C.cream }}>{group.pos} <span className="sr-only">({group.players.length} players)</span></span>
-            <span aria-hidden="true" style={{ fontSize: 11, color: C.dusty }}>{group.players.length} {openPos === gi ? "▲" : "▼"}</span>
-          </button>
-          {openPos === gi && group.players.map((p, pi) => row(p, group.pos, pi))}
-        </div>
-      ))}
+      {!matches &&
+        groups.map((group, gi) => (
+          <div key={gi} style={{ marginBottom: 8 }}>
+            <button
+              onClick={() => setOpenPos(openPos === gi ? null : gi)}
+              aria-expanded={openPos === gi}
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                background: openPos === gi ? "#0d1e2a" : C.bgCard,
+                border: `1px solid ${openPos === gi ? C.blue + "55" : C.dusty + "22"}`,
+                borderRadius: 10,
+                padding: "7px 12px",
+                cursor: "pointer",
+                marginBottom: openPos === gi ? 5 : 0,
+              }}
+            >
+              <span style={{ fontSize: 14, fontWeight: 800, color: openPos === gi ? C.blueText : C.cream }}>
+                {group.pos} <span className="sr-only">({group.players.length} players)</span>
+              </span>
+              <span aria-hidden="true" style={{ fontSize: 11, color: C.dusty }}>
+                {group.players.length} {openPos === gi ? "▲" : "▼"}
+              </span>
+            </button>
+            {openPos === gi && group.players.map((p, pi) => row(p, group.pos, pi))}
+          </div>
+        ))}
 
       {!loading && !error && groups.length === 0 && (
         <div className="card" style={{ padding: 20, textAlign: "center", border: `1px solid ${C.dusty}22` }}>
-          <div style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT }}>No roster data available for this team yet.</div>
+          <div style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT }}>
+            No roster data available for this team yet.
+          </div>
         </div>
       )}
 
-      {player && <PlayerSheet p={player.p} group={player.group} team={team} tc={tc} ta={ta} onClose={() => setPlayer(null)} returnFocusRef={openerRef} />}
+      {player && (
+        <PlayerSheet
+          p={player.p}
+          group={player.group}
+          team={team}
+          tc={tc}
+          ta={ta}
+          onClose={() => setPlayer(null)}
+          returnFocusRef={openerRef}
+        />
+      )}
     </div>
   );
 }
@@ -158,16 +281,46 @@ function PlayerSheet({ p, group, team, tc, ta, onClose, returnFocusRef }) {
       <div className="backdrop" onClick={onClose} aria-hidden="true" />
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="player-title" className="sheet">
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
-          <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 14, background: tc, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 900, color: readableOn(tc, ta), flexShrink: 0 }}>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 14,
+              background: tc,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 16,
+              fontWeight: 900,
+              color: readableOn(tc, ta),
+              flexShrink: 0,
+            }}
+          >
             {p.number ? `#${p.number}` : group.substring(0, 2).toUpperCase()}
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 id="player-title" style={{ fontSize: 22, fontWeight: 900, color: C.cream, lineHeight: 1.1 }}>{p.name}</h2>
-            <p style={{ marginTop: 2 }}>{team.full || team.name} · {group}</p>
+            <h2 id="player-title" style={{ fontSize: 22, fontWeight: 900, color: C.cream, lineHeight: 1.1 }}>
+              {p.name}
+            </h2>
+            <p style={{ marginTop: 2 }}>
+              {team.full || team.name} · {group}
+            </p>
           </div>
-          <button ref={closeRef} className="icon-btn" onClick={onClose} aria-label="Close player details"><X size={18} aria-hidden="true" /></button>
+          <button ref={closeRef} className="icon-btn" onClick={onClose} aria-label="Close player details">
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
-        <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 16, rowGap: 8, fontFamily: BODY_FONT, fontSize: 14 }}>
+        <dl
+          style={{
+            display: "grid",
+            gridTemplateColumns: "auto 1fr",
+            columnGap: 16,
+            rowGap: 8,
+            fontFamily: BODY_FONT,
+            fontSize: 14,
+          }}
+        >
           {facts.map(([k, v]) => (
             <div key={k} style={{ display: "contents" }}>
               <dt style={{ color: C.dusty }}>{k}</dt>

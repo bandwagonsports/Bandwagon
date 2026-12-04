@@ -11,40 +11,57 @@ import { guard, PARAMS } from "./_guard.js";
 // `abbr` matches ESPN's position abbreviation; `names` matches its full position name.
 const POSITION_ORDER = {
   NFL: [
-    { label: "Quarterback",    abbr: ["QB"] },
-    { label: "Running Back",   abbr: ["RB", "HB"],            names: ["Running Back", "Halfback"] },
-    { label: "Wide Receiver",  abbr: ["WR"] },
-    { label: "Tight End",      abbr: ["TE"] },
-    { label: "Offensive Line", abbr: ["OT", "T", "G", "OG", "C", "OL"], names: ["Offensive Tackle", "Guard", "Center", "Offensive Lineman"] },
-    { label: "Defensive Line", abbr: ["DE", "DT", "NT", "DL"], names: ["Defensive End", "Defensive Tackle", "Nose Tackle", "Defensive Lineman"] },
-    { label: "Linebacker",     abbr: ["LB", "OLB", "ILB", "MLB"] },
-    { label: "Cornerback",     abbr: ["CB"] },
-    { label: "Safety",         abbr: ["S", "FS", "SS"],        names: ["Safety", "Free Safety", "Strong Safety"] },
+    { label: "Quarterback", abbr: ["QB"] },
+    { label: "Running Back", abbr: ["RB", "HB"], names: ["Running Back", "Halfback"] },
+    { label: "Wide Receiver", abbr: ["WR"] },
+    { label: "Tight End", abbr: ["TE"] },
+    {
+      label: "Offensive Line",
+      abbr: ["OT", "T", "G", "OG", "C", "OL"],
+      names: ["Offensive Tackle", "Guard", "Center", "Offensive Lineman"],
+    },
+    {
+      label: "Defensive Line",
+      abbr: ["DE", "DT", "NT", "DL"],
+      names: ["Defensive End", "Defensive Tackle", "Nose Tackle", "Defensive Lineman"],
+    },
+    { label: "Linebacker", abbr: ["LB", "OLB", "ILB", "MLB"] },
+    { label: "Cornerback", abbr: ["CB"] },
+    { label: "Safety", abbr: ["S", "FS", "SS"], names: ["Safety", "Free Safety", "Strong Safety"] },
   ],
   NBA: [
-    { label: "Guard",   abbr: ["G", "PG", "SG"], names: ["Guard", "Point Guard", "Shooting Guard"] },
+    { label: "Guard", abbr: ["G", "PG", "SG"], names: ["Guard", "Point Guard", "Shooting Guard"] },
     { label: "Forward", abbr: ["F", "SF", "PF"], names: ["Forward", "Small Forward", "Power Forward"] },
-    { label: "Center",  abbr: ["C"] },
+    { label: "Center", abbr: ["C"] },
   ],
   MLB: [
-    { label: "Starting Pitcher",  abbr: ["SP"] },
-    { label: "Relief Pitcher",    abbr: ["RP", "P"],  names: ["Relief Pitcher", "Pitcher"] },
-    { label: "Catcher",           abbr: ["C"] },
-    { label: "Infield",           abbr: ["1B", "2B", "3B", "SS", "IF"], names: ["First Baseman", "Second Baseman", "Third Baseman", "Shortstop", "Infielder"] },
-    { label: "Outfield",          abbr: ["LF", "CF", "RF", "OF"],       names: ["Left Fielder", "Center Fielder", "Right Fielder", "Outfielder"] },
+    { label: "Starting Pitcher", abbr: ["SP"] },
+    { label: "Relief Pitcher", abbr: ["RP", "P"], names: ["Relief Pitcher", "Pitcher"] },
+    { label: "Catcher", abbr: ["C"] },
+    {
+      label: "Infield",
+      abbr: ["1B", "2B", "3B", "SS", "IF"],
+      names: ["First Baseman", "Second Baseman", "Third Baseman", "Shortstop", "Infielder"],
+    },
+    {
+      label: "Outfield",
+      abbr: ["LF", "CF", "RF", "OF"],
+      names: ["Left Fielder", "Center Fielder", "Right Fielder", "Outfielder"],
+    },
     { label: "Designated Hitter", abbr: ["DH"] },
   ],
   NHL: [
-    { label: "Center",  abbr: ["C"] },
-    { label: "Wing",    abbr: ["LW", "RW", "W"], names: ["Left Wing", "Right Wing", "Winger"] },
-    { label: "Defense", abbr: ["D"],             names: ["Defense", "Defenseman"] },
-    { label: "Goalie",  abbr: ["G"],             names: ["Goaltender", "Goalie"] },
+    { label: "Center", abbr: ["C"] },
+    { label: "Wing", abbr: ["LW", "RW", "W"], names: ["Left Wing", "Right Wing", "Winger"] },
+    { label: "Defense", abbr: ["D"], names: ["Defense", "Defenseman"] },
+    { label: "Goalie", abbr: ["G"], names: ["Goaltender", "Goalie"] },
   ],
-  SOCCER: [ // World Cup and every club league
-    { label: "Forward",    abbr: ["F", "FW", "ST"], names: ["Forward", "Striker"] },
-    { label: "Midfielder", abbr: ["M", "MF"],       names: ["Midfielder"] },
-    { label: "Defender",   abbr: ["D", "DF"],       names: ["Defender"] },
-    { label: "Goalkeeper", abbr: ["G", "GK"],       names: ["Goalkeeper"] },
+  SOCCER: [
+    // World Cup and every club league
+    { label: "Forward", abbr: ["F", "FW", "ST"], names: ["Forward", "Striker"] },
+    { label: "Midfielder", abbr: ["M", "MF"], names: ["Midfielder"] },
+    { label: "Defender", abbr: ["D", "DF"], names: ["Defender"] },
+    { label: "Goalkeeper", abbr: ["G", "GK"], names: ["Goalkeeper"] },
   ],
 };
 const OTHER = "Other Positions";
@@ -56,7 +73,8 @@ const OTHER = "Other Positions";
 const SITUATIONAL = /special teams|power play|penalty kill/i;
 
 function depthRanks(data) {
-  const main = new Map(), extra = new Map();
+  const main = new Map(),
+    extra = new Map();
   (data?.depthchart || []).forEach(chart => {
     const target = SITUATIONAL.test(chart?.name || "") ? extra : main;
     // Rank = depth first (starters, then 2nd string...), then the chart's slot order to break ties
@@ -69,15 +87,18 @@ function depthRanks(data) {
       });
     });
   });
-  extra.forEach((r, id) => { if (!main.has(id)) main.set(id, 1e6 + r); }); // after everyone on a main chart
+  extra.forEach((r, id) => {
+    if (!main.has(id)) main.set(id, 1e6 + r);
+  }); // after everyone on a main chart
   return main;
 }
 
 function groupFor(sport, abbr, name) {
   const a = (abbr || "").toUpperCase();
   const n = (name || "").toLowerCase();
-  const hit = (POSITION_ORDER[sport] || []).find(g =>
-    g.abbr.includes(a) || (g.names || [g.label]).some(x => x.toLowerCase() === n));
+  const hit = (POSITION_ORDER[sport] || []).find(
+    g => g.abbr.includes(a) || (g.names || [g.label]).some(x => x.toLowerCase() === n),
+  );
   return hit ? hit.label : OTHER;
 }
 
@@ -87,29 +108,33 @@ function groupFor(sport, abbr, name) {
  */
 export function playerDetails(a, fullPos, sport) {
   // Handedness only where it means something (ESPN also fills `hand` for e.g. NFL players, unreliably)
-  const mlb = !sport || sport === "MLB", nhl = !sport || sport === "NHL";
+  const mlb = !sport || sport === "MLB",
+    nhl = !sport || sport === "NHL";
   const b = a.birthPlace || {};
   const born = b.displayText || [b.city, b.state || b.country].filter(Boolean).join(", ");
   const years = a.experience?.years;
   const injury = (a.injuries || [])[0]?.status;
   const d = {
     positionName: fullPos || null,
-    height:       a.displayHeight || null,
-    weight:       a.displayWeight || null,
-    born:         born || null,
-    nationality:  a.citizenship || null,
-    college:      a.college?.name || null,
-    experience:   typeof years === "number" ? (years === 0 ? "Rookie" : `${years} year${years === 1 ? "" : "s"}`) : null,
-    bats:         mlb ? a.bats?.displayValue || null : null,
-    throws:       mlb ? a.throws?.displayValue || null : null,
-    shoots:       nhl ? a.hand?.displayValue || null : null,
-    injury:       injury && !/^active$/i.test(injury) ? injury : null, // e.g. "Questionable", "Out"
+    height: a.displayHeight || null,
+    weight: a.displayWeight || null,
+    born: born || null,
+    nationality: a.citizenship || null,
+    college: a.college?.name || null,
+    experience: typeof years === "number" ? (years === 0 ? "Rookie" : `${years} year${years === 1 ? "" : "s"}`) : null,
+    bats: mlb ? a.bats?.displayValue || null : null,
+    throws: mlb ? a.throws?.displayValue || null : null,
+    shoots: nhl ? a.hand?.displayValue || null : null,
+    injury: injury && !/^active$/i.test(injury) ? injury : null, // e.g. "Questionable", "Out"
   };
   return Object.fromEntries(Object.entries(d).filter(([, v]) => v != null && v !== ""));
 }
 
 // Exactly these params, in this order: /api/roster?teamId=21&sport=NFL
-export const SPEC = [["teamId", PARAMS.teamId], ["sport", PARAMS.league]];
+export const SPEC = [
+  ["teamId", PARAMS.teamId],
+  ["sport", PARAMS.league],
+];
 
 export default async function handler(req, res) {
   const q = guard(req, res, SPEC, { roster: [] });
@@ -119,7 +144,7 @@ export default async function handler(req, res) {
   try {
     if (!(await validTeam(league, teamId))) return res.status(400).json({ error: "Unknown team.", roster: [] });
     const soccer = !!LEAGUES[league].soccer;
-    const sport  = soccer ? "SOCCER" : league; // all soccer shares one position order
+    const sport = soccer ? "SOCCER" : league; // all soccer shares one position order
     // Depth chart is optional: soccer has none, and if it fails players keep ESPN's roster order
     const [data, depth] = await Promise.all([
       espn(league, `/teams/${teamId}/roster`),
@@ -138,14 +163,14 @@ export default async function handler(req, res) {
       const name = a.fullName || a.displayName;
       if (!name) return;
       const fullPos = a.position?.displayName || a.position?.name || "";
-      const abbr    = a.position?.abbreviation || "";
-      const pos     = groupFor(sport, abbr, fullPos);
+      const abbr = a.position?.abbreviation || "";
+      const pos = groupFor(sport, abbr, fullPos);
       if (!groups.has(pos)) groups.set(pos, []);
       groups.get(pos).push({
-        id:       a.id,
+        id: a.id,
         name,
-        number:   a.jersey ?? null,
-        age:      a.age ?? null,
+        number: a.jersey ?? null,
+        age: a.age ?? null,
         // The exact position still shows under each name; spelled out in "Other" since those are less familiar
         position: (pos === OTHER ? fullPos || abbr : abbr || fullPos) || "—",
         ...playerDetails(a, fullPos, sport),
@@ -157,10 +182,12 @@ export default async function handler(req, res) {
     // Within each group: best depth spot first (QB1, QB2, ...); players not on a depth chart go last.
     // Array sort is stable, so ties keep ESPN's original order.
     const rankOf = p => ranks.get(String(p.id)) ?? Infinity;
-    const roster = order.filter(pos => groups.has(pos)).map(pos => ({
-      pos,
-      players: [...groups.get(pos)].sort((a, b) => rankOf(a) - rankOf(b)),
-    }));
+    const roster = order
+      .filter(pos => groups.has(pos))
+      .map(pos => ({
+        pos,
+        players: [...groups.get(pos)].sort((a, b) => rankOf(a) - rankOf(b)),
+      }));
     res.setHeader("Cache-Control", roster.length ? "s-maxage=86400, stale-while-revalidate=3600" : "s-maxage=300");
     return res.status(200).json({ roster });
   } catch (err) {

@@ -7,27 +7,93 @@ import { timeAgo } from "../utils";
 import { teamAbbr } from "./common";
 
 export const Header = forwardRef(function Header(
-  { tint, streak, checkedIn, bumping, streakOpen, onStreak, onSettings, settingsBtnRef, teams, curKey, onPick, onAdd, onManage }, streakBtnRef
+  {
+    tint,
+    streak,
+    checkedIn,
+    bumping,
+    streakOpen,
+    onStreak,
+    onSettings,
+    settingsBtnRef,
+    teams,
+    curKey,
+    onPick,
+    onAdd,
+    onManage,
+  },
+  streakBtnRef,
 ) {
   return (
-    <header style={{ padding: "calc(16px + env(safe-area-inset-top)) 16px 12px", background: `linear-gradient(160deg, ${tint}cc 0%, ${C.bg} 70%)`, borderBottom: `1px solid ${C.dusty}22`, position: "relative" }}>
+    <header
+      style={{
+        padding: "calc(16px + env(safe-area-inset-top)) 16px 12px",
+        background: `linear-gradient(160deg, ${tint}cc 0%, ${C.bg} 70%)`,
+        borderBottom: `1px solid ${C.dusty}22`,
+        position: "relative",
+      }}
+    >
       <div style={{ position: "absolute", inset: 0, background: GRAIN, pointerEvents: "none" }} />
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, position: "relative", gap: 8 }}>
-        <span className="pill" style={{ background: C.red, color: "#fff", fontSize: 12, padding: "4px 12px" }}>BANDWAGON</span>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 14,
+          position: "relative",
+          gap: 8,
+        }}
+      >
+        <span className="pill" style={{ background: C.red, color: "#fff", fontSize: 12, padding: "4px 12px" }}>
+          BANDWAGON
+        </span>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button ref={streakBtnRef} onClick={onStreak} aria-haspopup="dialog" aria-expanded={streakOpen}
+          <button
+            ref={streakBtnRef}
+            onClick={onStreak}
+            aria-haspopup="dialog"
+            aria-expanded={streakOpen}
             aria-label={`Streak: ${streak} day${streak === 1 ? "" : "s"}${checkedIn ? ", checked in today" : ", tap to check in"}. Show badges`}
-            style={{ display: "flex", alignItems: "center", gap: 6, height: 36, background: checkedIn ? "#1c2200" : C.bgCard, border: `1px solid ${checkedIn ? C.gold + "77" : C.dusty + "44"}`, borderRadius: 18, padding: "0 14px", cursor: "pointer", boxShadow: checkedIn ? "0 0 10px #F5C84244" : "none" }}>
-            <span aria-hidden="true" className={bumping ? "bump" : ""} style={{ fontSize: 15 }}>🔥</span>
-            <span aria-hidden="true" style={{ fontSize: 18, fontWeight: 900, color: checkedIn ? C.gold : C.cream }}>{streak}</span>
-            <span aria-hidden="true" style={{ fontSize: 11, color: checkedIn ? C.gold : C.dusty, fontFamily: BODY_FONT, fontWeight: 600 }}>{checkedIn ? "done" : "streak"}</span>
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              height: 36,
+              background: checkedIn ? "#1c2200" : C.bgCard,
+              border: `1px solid ${checkedIn ? C.gold + "77" : C.dusty + "44"}`,
+              borderRadius: 18,
+              padding: "0 14px",
+              cursor: "pointer",
+              boxShadow: checkedIn ? "0 0 10px #F5C84244" : "none",
+            }}
+          >
+            <span aria-hidden="true" className={bumping ? "bump" : ""} style={{ fontSize: 15 }}>
+              🔥
+            </span>
+            <span aria-hidden="true" style={{ fontSize: 18, fontWeight: 900, color: checkedIn ? C.gold : C.cream }}>
+              {streak}
+            </span>
+            <span
+              aria-hidden="true"
+              style={{ fontSize: 11, color: checkedIn ? C.gold : C.dusty, fontFamily: BODY_FONT, fontWeight: 600 }}
+            >
+              {checkedIn ? "done" : "streak"}
+            </span>
           </button>
-          <button ref={settingsBtnRef} className="icon-btn" onClick={onSettings} aria-haspopup="dialog" aria-label="Settings">
+          <button
+            ref={settingsBtnRef}
+            className="icon-btn"
+            onClick={onSettings}
+            aria-haspopup="dialog"
+            aria-label="Settings"
+          >
             <Settings size={18} aria-hidden="true" />
           </button>
         </div>
       </div>
-      {teams.length > 0 && <TeamSwitcher teams={teams} curKey={curKey} onPick={onPick} onAdd={onAdd} onManage={onManage} />}
+      {teams.length > 0 && (
+        <TeamSwitcher teams={teams} curKey={curKey} onPick={onPick} onAdd={onAdd} onManage={onManage} />
+      )}
     </header>
   );
 });
@@ -41,10 +107,17 @@ function useLongPress(onLong, ms = 500) {
   const timer = useRef(null);
   const start = useRef(null);
   const fired = useRef(false);
-  const cancel = () => { clearTimeout(timer.current); timer.current = null; };
+  const cancel = () => {
+    clearTimeout(timer.current);
+    timer.current = null;
+  };
   useEffect(() => cancel, []);
   return {
-    wasLong: () => { const f = fired.current; fired.current = false; return f; },
+    wasLong: () => {
+      const f = fired.current;
+      fired.current = false;
+      return f;
+    },
     bind: arg => ({
       onPointerDown: e => {
         if (e.button !== 0) return;
@@ -77,39 +150,80 @@ function TeamSwitcher({ teams, curKey, onPick, onAdd, onManage }) {
   const ring = color => `0 0 0 2px ${C.bg}, 0 0 0 4px ${color}`;
   const press = useLongPress((key, el) => onManage && onManage(key, el));
   return (
-    <div role="group" aria-label="Your teams" style={{ display: "flex", gap: 6, overflowX: "auto", padding: "4px 2px 2px", position: "relative" }}>
+    <div
+      role="group"
+      aria-label="Your teams"
+      style={{ display: "flex", gap: 6, overflowX: "auto", padding: "4px 2px 2px", position: "relative" }}
+    >
       {multi && (
         <button className="av-btn" onClick={() => onPick("all")} aria-pressed={curKey === "all"}>
-          <span className="av" aria-hidden="true" style={{ background: curKey === "all" ? C.gold : C.bgDeep, color: curKey === "all" ? C.midnight : C.cream, border: `1px solid ${C.dusty}44`, boxShadow: curKey === "all" ? ring(C.gold) : "none" }}>
+          <span
+            className="av"
+            aria-hidden="true"
+            style={{
+              background: curKey === "all" ? C.gold : C.bgDeep,
+              color: curKey === "all" ? C.midnight : C.cream,
+              border: `1px solid ${C.dusty}44`,
+              boxShadow: curKey === "all" ? ring(C.gold) : "none",
+            }}
+          >
             <LayoutGrid size={20} />
           </span>
-          <span className="av-label" style={{ color: curKey === "all" ? C.gold : C.dusty }}>All</span>
+          <span className="av-label" style={{ color: curKey === "all" ? C.gold : C.dusty }}>
+            All
+          </span>
         </button>
       )}
       {teams.map(x => {
         const on = x.key === curKey;
         return (
-          <button key={x.key} className="av-btn" {...press.bind(x.key)} onClick={() => { if (!press.wasLong()) onPick(x.key); }} aria-pressed={on}>
-            <span className="av" aria-hidden="true" style={{ background: x.t.color, color: readableOn(x.t.color, x.t.accent), boxShadow: on ? ring(C.gold) : "none", opacity: on || curKey === "all" ? 1 : 0.75 }}>
+          <button
+            key={x.key}
+            className="av-btn"
+            {...press.bind(x.key)}
+            onClick={() => {
+              if (!press.wasLong()) onPick(x.key);
+            }}
+            aria-pressed={on}
+          >
+            <span
+              className="av"
+              aria-hidden="true"
+              style={{
+                background: x.t.color,
+                color: readableOn(x.t.color, x.t.accent),
+                boxShadow: on ? ring(C.gold) : "none",
+                opacity: on || curKey === "all" ? 1 : 0.75,
+              }}
+            >
               {teamAbbr(x.t)}
             </span>
-            <span className="av-label" style={{ color: on ? C.gold : C.dusty }}>{x.t.name}<span className="sr-only"> ({sportLabel(x.sp)})</span></span>
+            <span className="av-label" style={{ color: on ? C.gold : C.dusty }}>
+              {x.t.name}
+              <span className="sr-only"> ({sportLabel(x.sp)})</span>
+            </span>
           </button>
         );
       })}
       {onAdd && (
         <button className="av-btn" onClick={onAdd} aria-label="Add teams">
-          <span className="av" aria-hidden="true" style={{ background: "transparent", color: C.dusty, border: `2px dashed ${C.dusty}66` }}>
+          <span
+            className="av"
+            aria-hidden="true"
+            style={{ background: "transparent", color: C.dusty, border: `2px dashed ${C.dusty}66` }}
+          >
             <Plus size={20} />
           </span>
-          <span className="av-label" aria-hidden="true" style={{ color: C.dusty }}>Add</span>
+          <span className="av-label" aria-hidden="true" style={{ color: C.dusty }}>
+            Add
+          </span>
         </button>
       )}
     </div>
   );
 }
 
-const TAB_ICONS = { "Home": Home, "Schedule": CalendarDays, "Roster": Users, "Water Cooler": MessageCircle };
+const TAB_ICONS = { Home: Home, Schedule: CalendarDays, Roster: Users, "Water Cooler": MessageCircle };
 
 export function BottomNav({ tabs, active, onChange }) {
   return (
@@ -118,7 +232,13 @@ export function BottomNav({ tabs, active, onChange }) {
         const Icon = TAB_ICONS[tab];
         const on = tab === active;
         return (
-          <button key={tab} className="bn-btn" onClick={() => onChange(tab)} aria-current={on ? "page" : undefined} style={{ color: on ? C.gold : C.dusty }}>
+          <button
+            key={tab}
+            className="bn-btn"
+            onClick={() => onChange(tab)}
+            aria-current={on ? "page" : undefined}
+            style={{ color: on ? C.gold : C.dusty }}
+          >
             <Icon size={21} strokeWidth={on ? 2.5 : 2} aria-hidden="true" />
             {tab}
           </button>
@@ -131,7 +251,18 @@ export function BottomNav({ tabs, active, onChange }) {
 /** "Updated 3 min ago · Scores via ESPN" + a Refresh button. Offline: "Offline, showing last saved". */
 export function UpdatedBar({ at, busy, offline, onRefresh, now }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12, fontFamily: BODY_FONT, fontSize: 11, color: C.dusty }}>
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        marginBottom: 12,
+        fontFamily: BODY_FONT,
+        fontSize: 11,
+        color: C.dusty,
+      }}
+    >
       {offline ? (
         <span role="status" style={{ display: "flex", alignItems: "center", gap: 6, color: C.gold, fontWeight: 700 }}>
           <WifiOff size={13} aria-hidden="true" />
@@ -140,8 +271,21 @@ export function UpdatedBar({ at, busy, offline, onRefresh, now }) {
       ) : (
         <span>{busy ? "Updating…" : at ? `Updated ${timeAgo(at, now)}` : "Loading…"} · Scores via ESPN</span>
       )}
-      <button className="text-btn" onClick={onRefresh} disabled={busy}
-        style={{ display: "flex", alignItems: "center", gap: 5, color: busy ? C.dusty : C.cream, fontSize: 12, fontWeight: 600, padding: "6px 2px", cursor: busy ? "default" : "pointer" }}>
+      <button
+        className="text-btn"
+        onClick={onRefresh}
+        disabled={busy}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 5,
+          color: busy ? C.dusty : C.cream,
+          fontSize: 12,
+          fontWeight: 600,
+          padding: "6px 2px",
+          cursor: busy ? "default" : "pointer",
+        }}
+      >
         <RefreshCw size={14} aria-hidden="true" className={busy ? "spin" : ""} />
         Refresh
       </button>

@@ -4,17 +4,36 @@ import assert from "node:assert/strict";
 import { playerDetails } from "../api/roster.js";
 
 test("NFL player: height, weight, college, years, birthplace, injury", () => {
-  const d = playerDetails({
-    displayHeight: `6' 0"`, displayWeight: "233 lbs", college: { name: "Penn State" }, experience: { years: 9 },
-    birthPlace: { city: "Coplay", state: "PA", country: "USA" }, injuries: [{ status: "Questionable" }],
-  }, "Running Back");
-  assert.deepEqual(d, { positionName: "Running Back", height: `6' 0"`, weight: "233 lbs", born: "Coplay, PA", college: "Penn State", experience: "9 years", injury: "Questionable" });
+  const d = playerDetails(
+    {
+      displayHeight: `6' 0"`,
+      displayWeight: "233 lbs",
+      college: { name: "Penn State" },
+      experience: { years: 9 },
+      birthPlace: { city: "Coplay", state: "PA", country: "USA" },
+      injuries: [{ status: "Questionable" }],
+    },
+    "Running Back",
+  );
+  assert.deepEqual(d, {
+    positionName: "Running Back",
+    height: `6' 0"`,
+    weight: "233 lbs",
+    born: "Coplay, PA",
+    college: "Penn State",
+    experience: "9 years",
+    injury: "Questionable",
+  });
 });
 
 test("rookies, MLB bats/throws, NHL shooting hand", () => {
   assert.equal(playerDetails({ experience: { years: 0 } }).experience, "Rookie");
   assert.equal(playerDetails({ experience: { years: 1 } }).experience, "1 year");
-  const mlb = playerDetails({ bats: { displayValue: "Left" }, throws: { displayValue: "Right" }, birthPlace: { displayText: "New Waverly, TX" } });
+  const mlb = playerDetails({
+    bats: { displayValue: "Left" },
+    throws: { displayValue: "Right" },
+    birthPlace: { displayText: "New Waverly, TX" },
+  });
   assert.equal(mlb.bats, "Left");
   assert.equal(mlb.throws, "Right");
   assert.equal(mlb.born, "New Waverly, TX");

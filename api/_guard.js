@@ -38,7 +38,11 @@ export function checkQuery(req, spec) {
   // The raw query string is what the CDN caches on, so read that. (req.query only as a fallback.)
   let entries;
   if (raw != null) {
-    try { entries = [...new URLSearchParams(raw)]; } catch { return { ok: false, error: "Bad query." }; }
+    try {
+      entries = [...new URLSearchParams(raw)];
+    } catch {
+      return { ok: false, error: "Bad query." };
+    }
   } else {
     entries = Object.entries(req.query || {}).flatMap(([k, v]) => (Array.isArray(v) ? v.map(x => [k, x]) : [[k, v]]));
   }
@@ -94,6 +98,8 @@ export function clientIp(req) {
   const h = req.headers || {};
   const real = String(h["x-real-ip"] || "").trim();
   if (real) return real;
-  const fwd = String(h["x-forwarded-for"] || "").split(",")[0].trim();
+  const fwd = String(h["x-forwarded-for"] || "")
+    .split(",")[0]
+    .trim();
   return fwd || "unknown";
 }

@@ -18,7 +18,7 @@ root.render(
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
-  </StrictMode>
+  </StrictMode>,
 );
 
 // Offline support (public/sw.js). Only on the real site, so local test builds never get stuck on old files.

@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 
 // A tiny stand-in for the browser's localStorage
 const store = new Map();
-globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+globalThis.localStorage = {
+  getItem: k => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: k => store.delete(k),
+};
 
 const { loadSaved, saveState, migrateV1, clearSaved } = await import("../src/storage.js");
 
@@ -20,15 +24,30 @@ test("Clear my data removes saved picks and offline score copies, but keeps the 
 const { resultLetter } = await import("../src/utils.js");
 
 test("version 1 picks become full team records; unknown IDs are dropped", () => {
-  const { groups, picks } = migrateV1({ selSports: ["NFL", "FIFA", "CRICKET"], selTeams: { NFL: ["21", "999"], FIFA: ["660"] } });
+  const { groups, picks } = migrateV1({
+    selSports: ["NFL", "FIFA", "CRICKET"],
+    selTeams: { NFL: ["21", "999"], FIFA: ["660"] },
+  });
   assert.deepEqual(groups, ["NFL", "FIFA"]);
   assert.equal(picks.length, 2);
-  assert.deepEqual(picks[0], { sport: "NFL", id: "21", name: "Eagles", full: "Philadelphia Eagles", city: "Philadelphia", abbr: "EAG", color: "#004C54", accent: "#A5ACAF" });
+  assert.deepEqual(picks[0], {
+    sport: "NFL",
+    id: "21",
+    name: "Eagles",
+    full: "Philadelphia Eagles",
+    city: "Philadelphia",
+    abbr: "EAG",
+    color: "#004C54",
+    accent: "#A5ACAF",
+  });
   assert.equal(picks[1].city, "National team");
 });
 
 test("loadSaved reads old saves, and saving writes version 2", () => {
-  store.set("bandwagon_v1", JSON.stringify({ selSports: ["NBA"], selTeams: { NBA: ["13"] }, streak: 3, lastCheckIn: null }));
+  store.set(
+    "bandwagon_v1",
+    JSON.stringify({ selSports: ["NBA"], selTeams: { NBA: ["13"] }, streak: 3, lastCheckIn: null }),
+  );
   const s = loadSaved();
   assert.equal(s.screen, "app");
   assert.equal(s.picks[0].name, "Lakers");
@@ -40,28 +59,50 @@ test("loadSaved reads old saves, and saving writes version 2", () => {
 });
 
 test("version 2: bad entries and repeats are ignored; soccer leagues are kept", () => {
-  store.set("bandwagon_v1", JSON.stringify({ v: 2, groups: ["SOCCER", "BOGUS"], picks: [
-    { sport: "ENG1", id: "359", name: "Arsenal", abbr: "ARS", color: "#e20520", accent: "#003399" },
-    { sport: "ENG1", id: "359", name: "Arsenal again" },
-    { sport: "XYZ", id: "1", name: "Nope" },
-    { sport: "NFL", id: "<script>", name: "Bad id" },
-    { sport: "NFL", id: "21", name: "Eagles", color: "red" },
-  ] }));
+  store.set(
+    "bandwagon_v1",
+    JSON.stringify({
+      v: 2,
+      groups: ["SOCCER", "BOGUS"],
+      picks: [
+        { sport: "ENG1", id: "359", name: "Arsenal", abbr: "ARS", color: "#e20520", accent: "#003399" },
+        { sport: "ENG1", id: "359", name: "Arsenal again" },
+        { sport: "XYZ", id: "1", name: "Nope" },
+        { sport: "NFL", id: "<script>", name: "Bad id" },
+        { sport: "NFL", id: "21", name: "Eagles", color: "red" },
+      ],
+    }),
+  );
   const s = loadSaved();
   assert.deepEqual(s.groups, ["SOCCER"]);
-  assert.deepEqual(s.picks.map(p => p.name), ["Arsenal", "Eagles"]);
+  assert.deepEqual(
+    s.picks.map(p => p.name),
+    ["Arsenal", "Eagles"],
+  );
   assert.equal(s.picks[1].color, "#3a4450"); // invalid color replaced
 });
 
 test("corrupt or tampered saves never throw; the app starts fresh or keeps what's still valid", () => {
   const fresh = { groups: [], picks: [], streak: 0, lastCheckIn: null, checkedIn: false, screen: "sports" };
   for (const bad of [
-    "{not json", "", "null", "5", '"text"', "[1,2,3]", "true",
+    "{not json",
+    "",
+    "null",
+    "5",
+    '"text"',
+    "[1,2,3]",
+    "true",
     JSON.stringify({ v: 2, groups: "NFL", picks: "Eagles" }),
     JSON.stringify({ v: 2, groups: [{}], picks: [null, 7, "x", [], { sport: {}, id: {} }] }),
     JSON.stringify({ selSports: "NFL", selTeams: [] }),
     JSON.stringify({ selSports: ["constructor", "__proto__"], selTeams: { constructor: ["1"] } }),
-    JSON.stringify({ v: 2, picks: [{ sport: "constructor", id: "1" }, { sport: "toString", id: "2" }] }),
+    JSON.stringify({
+      v: 2,
+      picks: [
+        { sport: "constructor", id: "1" },
+        { sport: "toString", id: "2" },
+      ],
+    }),
   ]) {
     store.set("bandwagon_v1", bad);
     assert.deepEqual(loadSaved(), fresh, bad);
@@ -72,25 +113,42 @@ test("corrupt or tampered saves never throw; the app starts fresh or keeps what'
 });
 
 test("tampered fields are cleaned one by one", () => {
-  store.set("bandwagon_v1", JSON.stringify({ v: 2, groups: ["NFL", "NFL", 5], streak: "lots", lastCheckIn: { evil: 1 },
-    picks: [{ sport: "NFL", id: 21, name: { x: 1 }, full: ["a"], abbr: 12345, city: null }] }));
+  store.set(
+    "bandwagon_v1",
+    JSON.stringify({
+      v: 2,
+      groups: ["NFL", "NFL", 5],
+      streak: "lots",
+      lastCheckIn: { evil: 1 },
+      picks: [{ sport: "NFL", id: 21, name: { x: 1 }, full: ["a"], abbr: 12345, city: null }],
+    }),
+  );
   const s = loadSaved();
   assert.deepEqual(s.groups, ["NFL"]);
   assert.equal(s.streak, 0);
   assert.equal(s.lastCheckIn, null);
-  assert.deepEqual(s.picks, [{ sport: "NFL", id: "21", name: "Team", full: "Team", city: "", abbr: "1234", color: "#3a4450", accent: "#ffffff" }]);
+  assert.deepEqual(s.picks, [
+    { sport: "NFL", id: "21", name: "Team", full: "Team", city: "", abbr: "1234", color: "#3a4450", accent: "#ffffff" },
+  ]);
 
   store.set("bandwagon_v1", JSON.stringify({ v: 2, streak: -4, lastCheckIn: "2026-13-99 <b>" }));
   assert.equal(loadSaved().streak, 0);
   store.set("bandwagon_v1", JSON.stringify({ v: 2, streak: 1e300 }));
   assert.equal(loadSaved().streak, 100000); // absurd numbers are capped
-  store.set("bandwagon_v1", JSON.stringify({ v: 2, picks: Array.from({ length: 500 }, (_, i) => ({ sport: "NFL", id: String(i + 1) })) }));
+  store.set(
+    "bandwagon_v1",
+    JSON.stringify({ v: 2, picks: Array.from({ length: 500 }, (_, i) => ({ sport: "NFL", id: String(i + 1) })) }),
+  );
   assert.equal(loadSaved().picks.length, 100);
 });
 
 test("localStorage itself failing (blocked or private mode) starts fresh", () => {
   const real = globalThis.localStorage;
-  globalThis.localStorage = { getItem() { throw new Error("SecurityError"); } };
+  globalThis.localStorage = {
+    getItem() {
+      throw new Error("SecurityError");
+    },
+  };
   try {
     assert.equal(loadSaved().screen, "sports");
   } finally {

@@ -15,11 +15,11 @@
  */
 
 const env = name => (process.env[name] || "").trim();
-const redisUrl   = () => env("UPSTASH_REDIS_REST_URL") || env("KV_REST_API_URL");
+const redisUrl = () => env("UPSTASH_REDIS_REST_URL") || env("KV_REST_API_URL");
 const redisToken = () => env("UPSTASH_REDIS_REST_TOKEN") || env("KV_REST_API_TOKEN");
 const positive = (v, fallback) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : fallback);
 
-export const recapRateLimit  = () => positive(env("RECAP_RATE_LIMIT"), 30);
+export const recapRateLimit = () => positive(env("RECAP_RATE_LIMIT"), 30);
 export const geminiDailyLimit = () => positive(env("GEMINI_DAILY_LIMIT"), 900);
 export const RATE_WINDOW_SEC = 600;
 
@@ -40,11 +40,14 @@ export function memoryCount(key, windowSec, now = Date.now()) {
   return { count: e.count, reset: e.reset };
 }
 
-export function resetMemory() { mem.clear(); }
+export function resetMemory() {
+  mem.clear();
+}
 
 // ── Shared counter (Upstash Redis REST API: a plain HTTPS call, no extra package) ─
 async function redisCount(key, windowSec) {
-  const url = redisUrl(), token = redisToken();
+  const url = redisUrl(),
+    token = redisToken();
   if (!url || !token) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 1000);
@@ -53,7 +56,11 @@ async function redisCount(key, windowSec) {
       method: "POST",
       signal: ctl.signal,
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify([["INCR", key], ["EXPIRE", key, String(windowSec), "NX"], ["TTL", key]]),
+      body: JSON.stringify([
+        ["INCR", key],
+        ["EXPIRE", key, String(windowSec), "NX"],
+        ["TTL", key],
+      ]),
     });
     if (!r.ok) throw new Error(`status ${r.status}`);
     const [incr, , ttl] = await r.json();
@@ -92,7 +99,9 @@ export function budgetDay(now = new Date()) {
 
 let spentDay = null; // set once today's budget is known to be used up, to skip ESPN work too
 
-export function budgetSpent(now = new Date()) { return spentDay === budgetDay(now); }
+export function budgetSpent(now = new Date()) {
+  return spentDay === budgetDay(now);
+}
 
 /** Uses one Gemini call from today's budget. False when the budget is used up. */
 export async function takeGeminiCall(now = new Date()) {
@@ -107,4 +116,6 @@ export async function takeGeminiCall(now = new Date()) {
   return true;
 }
 
-export function resetBudget() { spentDay = null; }
+export function resetBudget() {
+  spentDay = null;
+}

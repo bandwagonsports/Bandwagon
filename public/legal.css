@@ -1,19 +1,64 @@
 /* Shared look for the Privacy and Terms pages (plain HTML, no React). Colors match the app. */
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 body {
   margin: 0;
-  background: #1D2329;
-  color: #C9D6DF;
-  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background: #1d2329;
+  color: #c9d6df;
+  font:
+    16px/1.6 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    Arial,
+    sans-serif;
 }
-main { max-width: 680px; margin: 0 auto; padding: 32px 20px 48px; }
-.back { color: #F5C842; text-decoration: none; font-weight: 600; }
-.back:hover, .back:focus-visible { text-decoration: underline; }
-h1 { color: #F4E8C1; font-size: 30px; line-height: 1.2; margin: 24px 0 4px; }
-h2 { color: #F4E8C1; font-size: 19px; margin: 28px 0 6px; }
-.updated { font-size: 14px; margin: 0 0 20px; }
-a { color: #F5C842; }
-a:focus-visible { outline: 2px solid #F5C842; outline-offset: 2px; }
-ul { padding-left: 22px; }
-li { margin: 4px 0; }
-footer { border-top: 1px solid #C9D6DF33; margin-top: 36px; padding-top: 16px; font-size: 14px; }
+main {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 32px 20px 48px;
+}
+.back {
+  color: #f5c842;
+  text-decoration: none;
+  font-weight: 600;
+}
+.back:hover,
+.back:focus-visible {
+  text-decoration: underline;
+}
+h1 {
+  color: #f4e8c1;
+  font-size: 30px;
+  line-height: 1.2;
+  margin: 24px 0 4px;
+}
+h2 {
+  color: #f4e8c1;
+  font-size: 19px;
+  margin: 28px 0 6px;
+}
+.updated {
+  font-size: 14px;
+  margin: 0 0 20px;
+}
+a {
+  color: #f5c842;
+}
+a:focus-visible {
+  outline: 2px solid #f5c842;
+  outline-offset: 2px;
+}
+ul {
+  padding-left: 22px;
+}
+li {
+  margin: 4px 0;
+}
+footer {
+  border-top: 1px solid #c9d6df33;
+  margin-top: 36px;
+  padding-top: 16px;
+  font-size: 14px;
+}

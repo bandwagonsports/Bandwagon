@@ -17,13 +17,13 @@ What we will **not** send: live score alerts, "game starting" alerts, more than 
 
 Browsers have a standard for this called **Web Push**. Bandwagon already has the piece it needs on the phone (the offline helper, `public/sw.js`). The rest:
 
-| Piece | What it does | Where |
-|---|---|---|
-| "Turn on notifications" button | Asks the browser for permission, only after the user taps it | Settings |
-| Subscription | The browser gives us a private address to send that one device notifications | Saved on our server |
-| Small database | Keeps each subscription and which teams it wants | Vercel KV or similar (free tier) |
-| Scheduled job | Each morning and on Sunday evening, checks results and sends notifications | Vercel Cron |
-| Push keys (VAPID) | A key pair that proves notifications come from us | Private key in Vercel settings only |
+| Piece                          | What it does                                                                 | Where                               |
+| ------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------- |
+| "Turn on notifications" button | Asks the browser for permission, only after the user taps it                 | Settings                            |
+| Subscription                   | The browser gives us a private address to send that one device notifications | Saved on our server                 |
+| Small database                 | Keeps each subscription and which teams it wants                             | Vercel KV or similar (free tier)    |
+| Scheduled job                  | Each morning and on Sunday evening, checks results and sends notifications   | Vercel Cron                         |
+| Push keys (VAPID)              | A key pair that proves notifications come from us                            | Private key in Vercel settings only |
 
 ### Phones
 

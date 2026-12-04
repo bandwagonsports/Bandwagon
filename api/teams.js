@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   const codes = sport === "SOCCER" ? SOCCER_LEAGUES : [sport];
 
   const results = await Promise.allSettled(codes.map(getTeams));
-  const teams  = results.flatMap(r => (r.status === "fulfilled" ? r.value : []));
+  const teams = results.flatMap(r => (r.status === "fulfilled" ? r.value : []));
   const failed = codes.filter((_, i) => results[i].status === "rejected");
   failed.forEach(c => console.error("[teams]", c, results[codes.indexOf(c)].reason?.message));
 

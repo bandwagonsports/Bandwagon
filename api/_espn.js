@@ -5,7 +5,7 @@
  */
 
 const BASE = "https://site.api.espn.com/apis/site/v2/sports";
-const UCL  = "soccer/uefa.champions";
+const UCL = "soccer/uefa.champions";
 
 /**
  * Every league the app supports. The key is the `sport` code used by the app and the API routes.
@@ -14,21 +14,21 @@ const UCL  = "soccer/uefa.champions";
  * Keep in sync with LEAGUES in src/data.js.
  */
 export const LEAGUES = {
-  NFL:  { path: "football/nfl",      label: "NFL" },
-  NBA:  { path: "basketball/nba",    label: "NBA" },
-  MLB:  { path: "baseball/mlb",      label: "MLB" },
-  NHL:  { path: "hockey/nhl",        label: "NHL" },
-  FIFA: { path: "soccer/fifa.world", label: "World Cup",      soccer: true, tournament: true },
-  ENG1: { path: "soccer/eng.1",      label: "Premier League", soccer: true, ucl: true },
-  ESP1: { path: "soccer/esp.1",      label: "La Liga",        soccer: true, ucl: true },
-  GER1: { path: "soccer/ger.1",      label: "Bundesliga",     soccer: true, ucl: true },
-  ITA1: { path: "soccer/ita.1",      label: "Serie A",        soccer: true, ucl: true },
-  FRA1: { path: "soccer/fra.1",      label: "Ligue 1",        soccer: true, ucl: true },
-  USA1: { path: "soccer/usa.1",      label: "MLS",            soccer: true },
-  MEX1: { path: "soccer/mex.1",      label: "Liga MX",        soccer: true },
-  ENG2: { path: "soccer/eng.2",      label: "Championship",   soccer: true },
-  ENG3: { path: "soccer/eng.3",      label: "League One",     soccer: true },
-  ENG4: { path: "soccer/eng.4",      label: "League Two",     soccer: true },
+  NFL: { path: "football/nfl", label: "NFL" },
+  NBA: { path: "basketball/nba", label: "NBA" },
+  MLB: { path: "baseball/mlb", label: "MLB" },
+  NHL: { path: "hockey/nhl", label: "NHL" },
+  FIFA: { path: "soccer/fifa.world", label: "World Cup", soccer: true, tournament: true },
+  ENG1: { path: "soccer/eng.1", label: "Premier League", soccer: true, ucl: true },
+  ESP1: { path: "soccer/esp.1", label: "La Liga", soccer: true, ucl: true },
+  GER1: { path: "soccer/ger.1", label: "Bundesliga", soccer: true, ucl: true },
+  ITA1: { path: "soccer/ita.1", label: "Serie A", soccer: true, ucl: true },
+  FRA1: { path: "soccer/fra.1", label: "Ligue 1", soccer: true, ucl: true },
+  USA1: { path: "soccer/usa.1", label: "MLS", soccer: true },
+  MEX1: { path: "soccer/mex.1", label: "Liga MX", soccer: true },
+  ENG2: { path: "soccer/eng.2", label: "Championship", soccer: true },
+  ENG3: { path: "soccer/eng.3", label: "League One", soccer: true },
+  ENG4: { path: "soccer/eng.4", label: "League Two", soccer: true },
 };
 
 /** The club leagues shown together under "Soccer" when picking teams. */
@@ -67,13 +67,13 @@ export function toTeam(sport, t) {
   const L = LEAGUES[sport];
   return {
     sport,
-    id:     String(t.id),
+    id: String(t.id),
     // US teams go by nickname ("Eagles"); soccer by their short name ("Arsenal", "Man United", "USA")
-    name:   (L.soccer ? t.shortDisplayName || t.displayName : t.name || t.shortDisplayName) || t.displayName || "Team",
-    full:   t.displayName || t.name || "",
-    city:   L.soccer ? (sport === "FIFA" ? "National team" : L.label) : t.location || "",
-    abbr:   (t.abbreviation || t.shortDisplayName || "").slice(0, 4).toUpperCase(),
-    color:  hex(t.color, "#3a4450"),
+    name: (L.soccer ? t.shortDisplayName || t.displayName : t.name || t.shortDisplayName) || t.displayName || "Team",
+    full: t.displayName || t.name || "",
+    city: L.soccer ? (sport === "FIFA" ? "National team" : L.label) : t.location || "",
+    abbr: (t.abbreviation || t.shortDisplayName || "").slice(0, 4).toUpperCase(),
+    color: hex(t.color, "#3a4450"),
     accent: hex(t.alternateColor, "#ffffff"),
   };
 }
@@ -124,20 +124,20 @@ export function parseEvent(ev, teamId, { seasonName } = {}) {
   const comp = ev?.competitions?.[0];
   if (!comp) return null;
   const list = comp.competitors || [];
-  const me   = list.find(c => String(c.team?.id ?? c.id) === teamId);
-  const opp  = list.find(c => c !== me);
+  const me = list.find(c => String(c.team?.id ?? c.id) === teamId);
+  const opp = list.find(c => c !== me);
   if (!me || !opp) return null;
 
-  const st        = comp.status?.type || ev.status?.type || {};
+  const st = comp.status?.type || ev.status?.type || {};
   const completed = !!st.completed;
-  const live      = st.state === "in";
-  const teamScore = completed || live ? num(me.score)  : null;
-  const oppScore  = completed || live ? num(opp.score) : null;
+  const live = st.state === "in";
+  const teamScore = completed || live ? num(me.score) : null;
+  const oppScore = completed || live ? num(opp.score) : null;
 
   let result = null;
   if (completed) {
     if (teamScore != null && oppScore != null && teamScore !== oppScore) result = teamScore > oppScore ? "W" : "L";
-    else if (me.winner === true)  result = "W";
+    else if (me.winner === true) result = "W";
     else if (opp.winner === true) result = "L";
     else if (teamScore != null && oppScore != null) result = "T";
   }
@@ -146,18 +146,22 @@ export function parseEvent(ev, teamId, { seasonName } = {}) {
   // Round/stage, e.g. "Group Stage", "Round of 16", a playoff round. Ordinary league games get null
   // (ESPN names those "Regular Season", or for soccer leagues just the season itself).
   const stageName = ev.seasonType?.name || null;
-  const stage     = stageName && !/regular season/i.test(stageName) && stageName !== seasonName ? stageName : null;
+  const stage = stageName && !/regular season/i.test(stageName) && stageName !== seasonName ? stageName : null;
   return {
-    id:        ev.id,
+    id: ev.id,
     stage,
     competition: null,
-    date:      ev.date || comp.date || null,
-    timeTbd:   comp.timeValid === false || ev.timeValid === false, // start time not set yet (ESPN shows midnight ET)
-    homeAway:  me.homeAway || "home",
-    opponent:  oppName,
-    oppAbbr:   opp.team?.abbreviation || oppName.substring(0, 3).toUpperCase(),
-    teamScore, oppScore, completed, live, result,
-    canceled:  /POSTPONED|CANCELED|CANCELLED|SUSPENDED/i.test(st.name || ""),
+    date: ev.date || comp.date || null,
+    timeTbd: comp.timeValid === false || ev.timeValid === false, // start time not set yet (ESPN shows midnight ET)
+    homeAway: me.homeAway || "home",
+    opponent: oppName,
+    oppAbbr: opp.team?.abbreviation || oppName.substring(0, 3).toUpperCase(),
+    teamScore,
+    oppScore,
+    completed,
+    live,
+    result,
+    canceled: /POSTPONED|CANCELED|CANCELLED|SUSPENDED/i.test(st.name || ""),
   };
 }
 
@@ -200,7 +204,7 @@ export function mergeSchedules(teamId, sources) {
 
 /** Schedule + record for one team. */
 export async function getTeamData(sport, teamId) {
-  const L  = LEAGUES[sport];
+  const L = LEAGUES[sport];
   const id = String(teamId);
   const optional = p => p.catch(() => null);
   const [sched, info, fixtures, uclDone, uclNext] = await Promise.all([
@@ -213,32 +217,39 @@ export async function getTeamData(sport, teamId) {
   ]);
 
   const games = mergeSchedules(id, [
-    { data: sched }, { data: fixtures },
-    { data: uclDone, competition: "Champions League" }, { data: uclNext, competition: "Champions League" },
+    { data: sched },
+    { data: fixtures },
+    { data: uclDone, competition: "Champions League" },
+    { data: uclNext, competition: "Champions League" },
   ]);
 
   let record, recordLabel;
   if (L.tournament) {
     // ESPN's own World Cup "record" only covers the group stage, so count every match we actually have
-    record      = recordFromGames(games, { soccer: true });
+    record = recordFromGames(games, { soccer: true });
     recordLabel = "World Cup results";
   } else if (L.soccer) {
     // League table record (wins-draws-losses); cup games aren't part of it
-    record      = info?.team?.record?.items?.[0]?.summary || recordFromGames(games.filter(g => !g.competition), { soccer: true });
+    record =
+      info?.team?.record?.items?.[0]?.summary ||
+      recordFromGames(
+        games.filter(g => !g.competition),
+        { soccer: true },
+      );
     recordLabel = `${L.label} record`;
   } else {
-    record      = info?.team?.record?.items?.[0]?.summary || sched?.team?.recordSummary || recordFromGames(games);
+    record = info?.team?.record?.items?.[0]?.summary || sched?.team?.recordSummary || recordFromGames(games);
     recordLabel = "This season";
   }
 
   return {
-    teamName:   info?.team?.displayName || sched?.team?.displayName || null,
-    season:     sched?.season?.displayName || null,   // e.g. "2026 FIFA World Cup", "2026-27 English Premier League"
-    tournament: !!L.tournament,                       // short competitions: the recap gets every match, not just the last 3
-    soccer:     !!L.soccer,
+    teamName: info?.team?.displayName || sched?.team?.displayName || null,
+    season: sched?.season?.displayName || null, // e.g. "2026 FIFA World Cup", "2026-27 English Premier League"
+    tournament: !!L.tournament, // short competitions: the recap gets every match, not just the last 3
+    soccer: !!L.soccer,
     record,
     recordLabel,
-    standing:   info?.team?.standingSummary || null,  // e.g. "1st in English Premier League", "2nd in NFC East"
+    standing: info?.team?.standingSummary || null, // e.g. "1st in English Premier League", "2nd in NFC East"
     games,
   };
 }

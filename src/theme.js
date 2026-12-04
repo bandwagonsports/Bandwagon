@@ -1,18 +1,18 @@
 // ─── Worn All-Star Palette + shared styles ─────────────────────────────────
 export const C = {
-  bg:      "#1D2329",
-  bgCard:  "#232B33",
-  bgDeep:  "#181E24",
-  cream:   "#F4E8C1",
-  tan:     "#D2B48C",
-  red:     "#DD2F52",   // backgrounds, dots, borders (a hair darker so white text on it passes WCAG AA)
-  blue:    "#6C8EAD",   // backgrounds, dots, borders
-  redText: "#EC7B92",   // red/blue used as TEXT: lightened just enough for 4.5:1 contrast
-  blueText:"#92ABC2",
-  gold:    "#F5C842",
-  green:   "#4ade80",
-  midnight:"#1D2329",
-  dusty:   "#C9D6DF",
+  bg: "#1D2329",
+  bgCard: "#232B33",
+  bgDeep: "#181E24",
+  cream: "#F4E8C1",
+  tan: "#D2B48C",
+  red: "#DD2F52", // backgrounds, dots, borders (a hair darker so white text on it passes WCAG AA)
+  blue: "#6C8EAD", // backgrounds, dots, borders
+  redText: "#EC7B92", // red/blue used as TEXT: lightened just enough for 4.5:1 contrast
+  blueText: "#92ABC2",
+  gold: "#F5C842",
+  green: "#4ade80",
+  midnight: "#1D2329",
+  dusty: "#C9D6DF",
 };
 
 export const BODY_FONT = "'Barlow',sans-serif";
@@ -31,11 +31,18 @@ export function ratingColor(r) {
 // ─── Contrast helpers (WCAG AA = 4.5:1 for normal text) ───────────────────
 function hexRgb(h) {
   h = h.replace("#", "");
-  if (h.length === 3) h = h.split("").map(c => c + c).join("");
+  if (h.length === 3)
+    h = h
+      .split("")
+      .map(c => c + c)
+      .join("");
   return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
 }
 function luminance(h) {
-  const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const [r, g, b] = hexRgb(h).map(v => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 function contrast(a, b) {
@@ -43,8 +50,16 @@ function contrast(a, b) {
   return (x + 0.05) / (y + 0.05);
 }
 function mixHex(a, b, t) {
-  const A = hexRgb(a), B = hexRgb(b);
-  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+  const A = hexRgb(a),
+    B = hexRgb(b);
+  return (
+    "#" +
+    A.map((v, i) =>
+      Math.round(v + (B[i] - v) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    ).join("")
+  );
 }
 // Team accent text on the team color: keeps the accent when it's readable, otherwise nudges it
 // lighter or darker (whichever needs the smaller change) until it reaches 4.5:1.
@@ -58,7 +73,10 @@ export function readableOn(bg, fg) {
     for (let t = 0.05; t <= 1.0001 && !best; t += 0.05) {
       for (const target of ["#ffffff", "#000000"]) {
         const c = mixHex(fg, target, t);
-        if (contrast(c, bg) >= 4.5) { best = c; break; }
+        if (contrast(c, bg) >= 4.5) {
+          best = c;
+          break;
+        }
       }
     }
     best = best || (contrast("#ffffff", bg) > contrast("#000000", bg) ? "#ffffff" : "#000000");

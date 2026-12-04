@@ -12,9 +12,33 @@ const eagles = {
   record: "4-7",
   recordLabel: "This season",
   games: [
-    { date: "2026-11-15T18:00Z", completed: true, result: "L", teamScore: 11, oppScore: 19, homeAway: "home", opponent: "New York Giants" },
-    { date: "2026-11-22T18:00Z", completed: true, result: "W", teamScore: 19, oppScore: 16, homeAway: "home", opponent: "Pittsburgh Steelers" },
-    { date: "2026-11-29T18:00Z", completed: true, result: "W", teamScore: 39, oppScore: 38, homeAway: "away", opponent: "Dallas Cowboys" },
+    {
+      date: "2026-11-15T18:00Z",
+      completed: true,
+      result: "L",
+      teamScore: 11,
+      oppScore: 19,
+      homeAway: "home",
+      opponent: "New York Giants",
+    },
+    {
+      date: "2026-11-22T18:00Z",
+      completed: true,
+      result: "W",
+      teamScore: 19,
+      oppScore: 16,
+      homeAway: "home",
+      opponent: "Pittsburgh Steelers",
+    },
+    {
+      date: "2026-11-29T18:00Z",
+      completed: true,
+      result: "W",
+      teamScore: 39,
+      oppScore: 38,
+      homeAway: "away",
+      opponent: "Dallas Cowboys",
+    },
     { date: "2026-12-06T21:00Z", completed: false, canceled: false, homeAway: "away", opponent: "Arizona Cardinals" },
   ],
 };
@@ -34,20 +58,52 @@ test("buildFacts lists today, team, record, last 3 results, days since and next 
 
 test("buildFacts: World Cup record label and an old finished tournament", () => {
   const usa = {
-    teamName: "United States", season: "2026 FIFA World Cup", record: "2-0-3", recordLabel: "World Cup results",
+    teamName: "United States",
+    season: "2026 FIFA World Cup",
+    record: "2-0-3",
+    recordLabel: "World Cup results",
     games: [
-      { date: "2026-07-02T20:00Z", completed: true, result: "W", teamScore: 2, oppScore: 0, homeAway: "home", opponent: "Bosnia-Herzegovina" },
-      { date: "2026-07-07T20:00Z", completed: true, result: "L", teamScore: 1, oppScore: 4, homeAway: "home", opponent: "Belgium" },
+      {
+        date: "2026-07-02T20:00Z",
+        completed: true,
+        result: "W",
+        teamScore: 2,
+        oppScore: 0,
+        homeAway: "home",
+        opponent: "Bosnia-Herzegovina",
+      },
+      {
+        date: "2026-07-07T20:00Z",
+        completed: true,
+        result: "L",
+        teamScore: 1,
+        oppScore: 4,
+        homeAway: "home",
+        opponent: "Belgium",
+      },
     ],
   };
   const { text } = buildFacts(usa, NOW);
   assert.match(text, /^Season: 2026 FIFA World Cup$/m);
   assert.match(text, /^World Cup results: 2-0-3$/m); // not marked as a tournament here, so no W-D-L spelling
-  assert.match(buildFacts({ ...usa, tournament: true, record: "3-0-2" }, NOW).text, /^World Cup results: 3-0-2 \(3 wins, 0 draws, 2 losses\)$/m);
+  assert.match(
+    buildFacts({ ...usa, tournament: true, record: "3-0-2" }, NOW).text,
+    /^World Cup results: 3-0-2 \(3 wins, 0 draws, 2 losses\)$/m,
+  );
   assert.match(buildFacts({ teamName: "B", record: "13-10-3", games: [] }, NOW).text, /^Season record: 13-10-3$/m); // NHL: left alone
   assert.match(buildFacts({ teamName: "C", record: "1-1", games: [] }, NOW).text, /\(1 win, 1 loss\)/);
   // Soccer league: W-D-L spelled out, plus the table position
-  const arsenal = buildFacts({ teamName: "Arsenal", soccer: true, record: "9-3-1", recordLabel: "Premier League record", standing: "1st in English Premier League", games: [] }, NOW).text;
+  const arsenal = buildFacts(
+    {
+      teamName: "Arsenal",
+      soccer: true,
+      record: "9-3-1",
+      recordLabel: "Premier League record",
+      standing: "1st in English Premier League",
+      games: [],
+    },
+    NOW,
+  ).text;
   assert.match(arsenal, /^Premier League record: 9-3-1 \(9 wins, 3 draws, 1 loss\)$/m);
   assert.match(arsenal, /^Standing: 1st in English Premier League$/m);
   assert.match(text, /^Most recent game was 150 days ago\.$/m);
@@ -57,8 +113,20 @@ test("buildFacts: World Cup record label and an old finished tournament", () => 
 test("buildFacts: tournaments list every match with its round, so elimination stage is knowable", () => {
   const rounds = ["Group Stage", "Group Stage", "Group Stage", "Round of 32", "Round of 16"];
   const usa = {
-    teamName: "United States", tournament: true, record: "3-0-2", recordLabel: "World Cup results",
-    games: rounds.map((stage, i) => ({ date: `2026-0${i < 3 ? 6 : 7}-${10 + i}T20:00Z`, stage, completed: true, result: i === 2 || i === 4 ? "L" : "W", teamScore: 2, oppScore: 1, homeAway: "home", opponent: `Opp ${i}` })),
+    teamName: "United States",
+    tournament: true,
+    record: "3-0-2",
+    recordLabel: "World Cup results",
+    games: rounds.map((stage, i) => ({
+      date: `2026-0${i < 3 ? 6 : 7}-${10 + i}T20:00Z`,
+      stage,
+      completed: true,
+      result: i === 2 || i === 4 ? "L" : "W",
+      teamScore: 2,
+      oppScore: 1,
+      homeAway: "home",
+      opponent: `Opp ${i}`,
+    })),
   };
   const { text } = buildFacts(usa, NOW);
   assert.equal((text.match(/\(Group Stage\)/g) || []).length, 3); // all 5 matches, not just the last 3
@@ -67,7 +135,18 @@ test("buildFacts: tournaments list every match with its round, so elimination st
 });
 
 test("buildFacts: draws are written as D/T and only the last 3 results are kept", () => {
-  const d = { teamName: "X", games: [1, 2, 3, 4].map(i => ({ date: `2026-11-0${i}T12:00Z`, completed: true, result: i === 4 ? "T" : "W", teamScore: 1, oppScore: 1, homeAway: "home", opponent: `Opp ${i}` })) };
+  const d = {
+    teamName: "X",
+    games: [1, 2, 3, 4].map(i => ({
+      date: `2026-11-0${i}T12:00Z`,
+      completed: true,
+      result: i === 4 ? "T" : "W",
+      teamScore: 1,
+      oppScore: 1,
+      homeAway: "home",
+      opponent: `Opp ${i}`,
+    })),
+  };
   const { text } = buildFacts(d, NOW);
   assert.doesNotMatch(text, /Opp 1/);
   assert.match(text, /D\/T 1-1 vs Opp 4/);
@@ -84,7 +163,10 @@ test("buildFacts: no completed games means hasGames is false", () => {
 const geminiReply = (...parts) => ({ candidates: [{ content: { parts } }] });
 
 test("parseModelJson reads the JSON answer", () => {
-  assert.deepEqual(parseModelJson(geminiReply({ text: '{"verdict":"PASS","fixes":[]}' })), { verdict: "PASS", fixes: [] });
+  assert.deepEqual(parseModelJson(geminiReply({ text: '{"verdict":"PASS","fixes":[]}' })), {
+    verdict: "PASS",
+    fixes: [],
+  });
 });
 
 test("parseModelJson skips thought parts and joins split text", () => {
@@ -118,7 +200,10 @@ test("cleanText strips field labels the fact checker copies back", () => {
 });
 
 test("cleanPoints removes bullets, blanks and repeats", () => {
-  assert.deepEqual(cleanPoints(["- Beat Dallas!", "* beat dallas!", "", "• Arizona next."]), ["Beat Dallas!", "Arizona next."]);
+  assert.deepEqual(cleanPoints(["- Beat Dallas!", "* beat dallas!", "", "• Arizona next."]), [
+    "Beat Dallas!",
+    "Arizona next.",
+  ]);
   assert.deepEqual(cleanPoints(null), []);
 });
 
@@ -130,7 +215,10 @@ test("cleanTakes keeps valid grades once each, in a fixed order", () => {
     { label: "VIBES", rating: "A", take: "not a real label" },
     { label: "DEFENSE", rating: "Z", take: "bad grade" },
   ]);
-  assert.deepEqual(takes.map(t => `${t.label} ${t.rating}`), ["OFFENSE B+", "OVERALL C+"]);
+  assert.deepEqual(
+    takes.map(t => `${t.label} ${t.rating}`),
+    ["OFFENSE B+", "OVERALL C+"],
+  );
 });
 
 // ── Fact-check fixes ─────────────────────────────────────────────────────────
@@ -146,12 +234,22 @@ test("applyFixes: PASS keeps everything exactly", () => {
 });
 
 test("applyFixes: FIX replaces only flagged lines and keeps grades", () => {
-  const out = applyFixes({ verdict: "FIX", fixes: [
-    { field: "WHAT_YOU_MISSED", problem: "comeback", corrected: "The Eagles edged Dallas 39-38." },
-    { field: "COACHING", problem: "final minutes", corrected: "COACHING (grade B): Two straight wins for the staff." },
-    { field: "WATER_COOLER_3", problem: "no such line", corrected: "ghost" },
-    { field: "WATER_COOLER_1", problem: "blank", corrected: "   " },
-  ] }, recap);
+  const out = applyFixes(
+    {
+      verdict: "FIX",
+      fixes: [
+        { field: "WHAT_YOU_MISSED", problem: "comeback", corrected: "The Eagles edged Dallas 39-38." },
+        {
+          field: "COACHING",
+          problem: "final minutes",
+          corrected: "COACHING (grade B): Two straight wins for the staff.",
+        },
+        { field: "WATER_COOLER_3", problem: "no such line", corrected: "ghost" },
+        { field: "WATER_COOLER_1", problem: "blank", corrected: "   " },
+      ],
+    },
+    recap,
+  );
   assert.equal(out.missed, "The Eagles edged Dallas 39-38.");
   assert.equal(out.hotTakes[0].take, "Two straight wins for the staff.");
   assert.equal(out.hotTakes[0].rating, "B");

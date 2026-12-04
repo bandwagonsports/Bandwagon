@@ -16,7 +16,10 @@ export default function SettingsSheet({ onClose, onEditTeams, onManageTeams, onC
 
   // Move focus to the new buttons when the confirm step opens or closes
   useEffect(() => {
-    if (firstRender.current) { firstRender.current = false; return; }
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
     (confirming ? cancelRef : clearRef).current?.focus();
   }, [confirming]);
 
@@ -25,19 +28,43 @@ export default function SettingsSheet({ onClose, onEditTeams, onManageTeams, onC
       <div className="backdrop" onClick={onClose} aria-hidden="true" />
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="settings-title" className="sheet">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <h2 id="settings-title" style={{ fontSize: 22, fontWeight: 900, color: C.cream }}>Settings</h2>
-          <button ref={closeRef} className="icon-btn" onClick={onClose} aria-label="Close settings"><X size={18} aria-hidden="true" /></button>
+          <h2 id="settings-title" style={{ fontSize: 22, fontWeight: 900, color: C.cream }}>
+            Settings
+          </h2>
+          <button ref={closeRef} className="icon-btn" onClick={onClose} aria-label="Close settings">
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
 
         <h3>YOUR TEAMS</h3>
-        <p style={{ marginBottom: 10 }}>Add sports and teams, or change the order of the bar at the top. Tip: hold a team at the top to reorder it.</p>
-        <button className="btn" onClick={onEditTeams} style={{ background: C.gold, color: C.midnight, width: "100%" }}>Add sports &amp; teams</button>
+        <p style={{ marginBottom: 10 }}>
+          Add sports and teams, or change the order of the bar at the top. Tip: hold a team at the top to reorder it.
+        </p>
+        <button className="btn" onClick={onEditTeams} style={{ background: C.gold, color: C.midnight, width: "100%" }}>
+          Add sports &amp; teams
+        </button>
         {onManageTeams && (
-          <button className="btn" onClick={onManageTeams} style={{ marginTop: 8, background: "transparent", color: C.cream, border: `1px solid ${C.dusty}55`, width: "100%" }}>Reorder or remove teams</button>
+          <button
+            className="btn"
+            onClick={onManageTeams}
+            style={{
+              marginTop: 8,
+              background: "transparent",
+              color: C.cream,
+              border: `1px solid ${C.dusty}55`,
+              width: "100%",
+            }}
+          >
+            Reorder or remove teams
+          </button>
         )}
 
         <h3>ABOUT</h3>
-        <p>Bandwagon is your next-day catch-up on the teams you follow: what you missed, what's next, and something to say at the water cooler. Scores and schedules come from ESPN. Recaps and hot takes are written by AI (Google Gemini) and may contain mistakes.</p>
+        <p>
+          Bandwagon is your next-day catch-up on the teams you follow: what you missed, what's next, and something to
+          say at the water cooler. Scores and schedules come from ESPN. Recaps and hot takes are written by AI (Google
+          Gemini) and may contain mistakes.
+        </p>
 
         <h3>LINKS</h3>
         <p style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
@@ -48,17 +75,41 @@ export default function SettingsSheet({ onClose, onEditTeams, onManageTeams, onC
         </p>
 
         <h3>YOUR DATA</h3>
-        <p style={{ marginBottom: 10 }}>Your teams, streak and offline copies of scores and recaps are saved only in this browser, on this device.</p>
+        <p style={{ marginBottom: 10 }}>
+          Your teams, streak and offline copies of scores and recaps are saved only in this browser, on this device.
+        </p>
         {!confirming ? (
-          <button ref={clearRef} className="btn" onClick={() => setConfirming(true)} style={{ background: "transparent", color: C.redText, border: `1px solid ${C.red}88`, width: "100%" }}>
+          <button
+            ref={clearRef}
+            className="btn"
+            onClick={() => setConfirming(true)}
+            style={{ background: "transparent", color: C.redText, border: `1px solid ${C.red}88`, width: "100%" }}
+          >
             Clear my data
           </button>
         ) : (
           <div style={{ border: `1px solid ${C.red}88`, borderRadius: 12, padding: 14, background: C.bgDeep }}>
-            <p style={{ color: C.cream, marginBottom: 12 }}>Delete your teams, streak and saved scores from this device? This can't be undone.</p>
+            <p style={{ color: C.cream, marginBottom: 12 }}>
+              Delete your teams, streak and saved scores from this device? This can't be undone.
+            </p>
             <div style={{ display: "flex", gap: 10 }}>
-              <button ref={cancelRef} className="btn" onClick={() => setConfirming(false)} style={{ flex: 1, background: "transparent", color: C.cream, border: `1px solid ${C.dusty}55`, fontFamily: HEAD_FONT }}>Cancel</button>
-              <button className="btn" onClick={onClearData} style={{ flex: 1, background: C.red, color: "#fff" }}>Yes, clear it</button>
+              <button
+                ref={cancelRef}
+                className="btn"
+                onClick={() => setConfirming(false)}
+                style={{
+                  flex: 1,
+                  background: "transparent",
+                  color: C.cream,
+                  border: `1px solid ${C.dusty}55`,
+                  fontFamily: HEAD_FONT,
+                }}
+              >
+                Cancel
+              </button>
+              <button className="btn" onClick={onClearData} style={{ flex: 1, background: C.red, color: "#fff" }}>
+                Yes, clear it
+              </button>
             </div>
           </div>
         )}

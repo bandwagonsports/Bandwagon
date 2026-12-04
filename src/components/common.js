@@ -10,7 +10,17 @@ export function Shimmer({ lines = 3 }) {
     // spans (not divs) so it can sit inside a button, e.g. a My Teams card
     <span className="blk" style={{ padding: "14px 0", flex: 1 }} aria-hidden="true">
       {Array.from({ length: lines }).map((_, i) => (
-        <span key={i} className="pulse blk" style={{ height: 14, borderRadius: 6, background: C.bgDeep, marginBottom: 10, width: i === lines - 1 ? "60%" : "100%" }} />
+        <span
+          key={i}
+          className="pulse blk"
+          style={{
+            height: 14,
+            borderRadius: 6,
+            background: C.bgDeep,
+            marginBottom: 10,
+            width: i === lines - 1 ? "60%" : "100%",
+          }}
+        />
       ))}
     </span>
   );
@@ -21,7 +31,23 @@ export const teamAbbr = t => (t.abbr || t.name.substring(0, 3)).toUpperCase();
 /** Team color circle (or rounded square) with a 3-letter abbreviation. Decorative: the team name is always shown as text nearby. */
 export function TeamMark({ t, size = 40, square = false, style }) {
   return (
-    <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: size, height: size, borderRadius: square ? size * 0.27 : "50%", background: t.color, color: readableOn(t.color, t.accent), fontSize: size < 36 ? 10 : 12, fontWeight: 900, ...style }}>
+    <span
+      aria-hidden="true"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        width: size,
+        height: size,
+        borderRadius: square ? size * 0.27 : "50%",
+        background: t.color,
+        color: readableOn(t.color, t.accent),
+        fontSize: size < 36 ? 10 : 12,
+        fontWeight: 900,
+        ...style,
+      }}
+    >
       {teamAbbr(t)}
     </span>
   );
@@ -53,7 +79,12 @@ export function ShareButton({ getItem, onDone, label = "Share", what, style }) {
     else if (result === "failed") onDone?.("Couldn't share. Try again.");
   }
   return (
-    <button className="text-btn share-btn" onClick={go} aria-label={what ? `${label} ${what}` : undefined} style={style}>
+    <button
+      className="text-btn share-btn"
+      onClick={go}
+      aria-label={what ? `${label} ${what}` : undefined}
+      style={style}
+    >
       <Share2 size={14} aria-hidden="true" /> {label}
     </button>
   );
@@ -80,13 +111,24 @@ export function useDialog({ onClose, initialFocusRef, returnFocusRef, containerR
     const opener = returnFocusRef?.current || document.activeElement;
     initialFocusRef?.current?.focus();
     const onKey = e => {
-      if (e.key === "Escape") { closeRef.current(); return; }
+      if (e.key === "Escape") {
+        closeRef.current();
+        return;
+      }
       if (trap && e.key === "Tab" && containerRef?.current) {
-        const items = containerRef.current.querySelectorAll('button:not([disabled]), a[href], input, [tabindex]:not([tabindex="-1"])');
+        const items = containerRef.current.querySelectorAll(
+          'button:not([disabled]), a[href], input, [tabindex]:not([tabindex="-1"])',
+        );
         if (!items.length) return;
-        const first = items[0], last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        const first = items[0],
+          last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     document.addEventListener("keydown", onKey);

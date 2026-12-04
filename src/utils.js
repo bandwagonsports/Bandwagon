@@ -29,7 +29,13 @@ export function friendlyDate(dateStr, { time = false, tbd = false, now = new Dat
   else if (n === -1) label = "Yesterday";
   else if (n > 1 && n < 7) label = d.toLocaleDateString("en-US", { weekday: "long" });
   else if (n < -1 && n > -7) label = `${-n} days ago`;
-  else label = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  else
+    label = d.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+    });
   if (time) label += ` · ${tbd ? "Time TBD" : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
   return label;
 }

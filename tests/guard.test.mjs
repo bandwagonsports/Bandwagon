@@ -5,16 +5,30 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 // No shared Redis in tests: in-memory counters only. Small limits so they're quick to reach.
-for (const k of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN"]) delete process.env[k];
+for (const k of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN"])
+  delete process.env[k];
 
 const espnCalls = [];
 globalThis.fetch = async url => {
   espnCalls.push(String(url));
   if (String(url).endsWith("/football/nfl/teams?limit=1000")) {
-    return new Response(JSON.stringify({ sports: [{ leagues: [{ teams: [
-      { team: { id: "21", name: "Eagles", displayName: "Philadelphia Eagles", abbreviation: "PHI" } },
-      { team: { id: "6", name: "Cowboys", displayName: "Dallas Cowboys", abbreviation: "DAL" } },
-    ] }] }] }), { status: 200 });
+    return new Response(
+      JSON.stringify({
+        sports: [
+          {
+            leagues: [
+              {
+                teams: [
+                  { team: { id: "21", name: "Eagles", displayName: "Philadelphia Eagles", abbreviation: "PHI" } },
+                  { team: { id: "6", name: "Cowboys", displayName: "Dallas Cowboys", abbreviation: "DAL" } },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      { status: 200 },
+    );
   }
   return new Response("not in this test", { status: 500 });
 };
@@ -24,20 +38,38 @@ const { isLeague, validTeam } = await import("../api/_espn.js");
 const limits = await import("../api/_limits.js");
 const scores = (await import("../api/scores.js")).default;
 const roster = (await import("../api/roster.js")).default;
-const teams  = (await import("../api/teams.js")).default;
-const check  = (await import("../api/check.js")).default;
-const meat   = (await import("../api/get-meat.js")).default;
+const teams = (await import("../api/teams.js")).default;
+const check = (await import("../api/check.js")).default;
+const meat = (await import("../api/get-meat.js")).default;
 const { refreshAllowed, REFRESH_MIN_MS } = await import("../src/utils.js");
 
-const TEAM_SPEC = [["teamId", PARAMS.teamId], ["sport", PARAMS.league]];
+const TEAM_SPEC = [
+  ["teamId", PARAMS.teamId],
+  ["sport", PARAMS.league],
+];
 const req = (url, extra = {}) => ({ method: "GET", url, headers: { "x-real-ip": "1.2.3.4" }, ...extra });
 function mockRes() {
   return {
-    statusCode: 200, headers: {}, body: undefined, ended: false,
-    setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
-    status(c) { this.statusCode = c; return this; },
-    json(b) { this.body = b; this.ended = true; return this; },
-    end() { this.ended = true; return this; },
+    statusCode: 200,
+    headers: {},
+    body: undefined,
+    ended: false,
+    setHeader(k, v) {
+      this.headers[k.toLowerCase()] = v;
+    },
+    status(c) {
+      this.statusCode = c;
+      return this;
+    },
+    json(b) {
+      this.body = b;
+      this.ended = true;
+      return this;
+    },
+    end() {
+      this.ended = true;
+      return this;
+    },
   };
 }
 async function call(handler, url, extra) {
@@ -46,12 +78,30 @@ async function call(handler, url, extra) {
   return res;
 }
 
-beforeEach(() => { espnCalls.length = 0; limits.resetMemory(); limits.resetBudget(); });
+beforeEach(() => {
+  espnCalls.length = 0;
+  limits.resetMemory();
+  limits.resetBudget();
+});
 
 // ── League codes and team IDs ───────────────────────────────────────────────
 test("league codes: only the supported list, exact case, no object built-ins", () => {
   for (const ok of ["NFL", "NBA", "MLB", "NHL", "FIFA", "ENG1", "ENG4", "MEX1"]) assert.equal(isLeague(ok), true, ok);
-  for (const bad of ["nfl", "Nfl", "SOCCER", "ENG5", "", " NFL", "constructor", "__proto__", "toString", "hasOwnProperty", undefined, null, 1])
+  for (const bad of [
+    "nfl",
+    "Nfl",
+    "SOCCER",
+    "ENG5",
+    "",
+    " NFL",
+    "constructor",
+    "__proto__",
+    "toString",
+    "hasOwnProperty",
+    undefined,
+    null,
+    1,
+  ])
     assert.equal(isLeague(bad), false, String(bad));
   assert.equal(PARAMS.leagueOrSoccer("SOCCER"), true);
   assert.equal(PARAMS.leagueOrSoccer("soccer"), false);
@@ -59,7 +109,8 @@ test("league codes: only the supported list, exact case, no object built-ins", (
 
 test("team IDs: 1-7 digits only", () => {
   for (const ok of ["1", "21", "1234567"]) assert.equal(PARAMS.teamId(ok), true, ok);
-  for (const bad of ["", "12345678", "-1", "2.5", "21 ", " 21", "0x15", "21a", "1e3", "２１"]) assert.equal(PARAMS.teamId(bad), false, bad);
+  for (const bad of ["", "12345678", "-1", "2.5", "21 ", " 21", "0x15", "21a", "1e3", "２１"])
+    assert.equal(PARAMS.teamId(bad), false, bad);
 });
 
 test("validTeam checks ESPN's own list and never fetches for a bad league", async () => {
@@ -74,25 +125,30 @@ test("validTeam checks ESPN's own list and never fetches for a bad league", asyn
 // ── Query allowlist ──────────────────────────────────────────────────────────
 test("the app's own URL passes with no redirect", () => {
   const q = checkQuery(req("/api/scores?teamId=21&sport=NFL"), TEAM_SPEC);
-  assert.deepEqual(q, { ok: true, params: { teamId: "21", sport: "NFL" }, canonical: "teamId=21&sport=NFL", redirect: false });
+  assert.deepEqual(q, {
+    ok: true,
+    params: { teamId: "21", sport: "NFL" },
+    canonical: "teamId=21&sport=NFL",
+    redirect: false,
+  });
 });
 
 test("unknown, repeated, missing, empty and malformed params are rejected", () => {
   const bad = [
-    "/api/scores?teamId=21&sport=NFL&x=1",          // unknown
-    "/api/scores?teamId=21&sport=NFL&_=123",        // cache-buster
-    "/api/scores?teamId=21&sport=NFL&sport=NFL",    // repeated
+    "/api/scores?teamId=21&sport=NFL&x=1", // unknown
+    "/api/scores?teamId=21&sport=NFL&_=123", // cache-buster
+    "/api/scores?teamId=21&sport=NFL&sport=NFL", // repeated
     "/api/scores?teamId=21&teamId=6&sport=NFL",
-    "/api/scores?teamId=21",                        // missing
+    "/api/scores?teamId=21", // missing
     "/api/scores?sport=NFL",
     "/api/scores",
-    "/api/scores?teamId=&sport=NFL",                // empty
-    "/api/scores?teamId=21&sport=nfl",              // wrong case
-    "/api/scores?teamId=21&sport=SOCCER",           // SOCCER is only for /api/teams
+    "/api/scores?teamId=&sport=NFL", // empty
+    "/api/scores?teamId=21&sport=nfl", // wrong case
+    "/api/scores?teamId=21&sport=SOCCER", // SOCCER is only for /api/teams
     "/api/scores?teamId=21x&sport=NFL",
     "/api/scores?teamId=21&sport=N+FL",
     "/api/scores?teamId=21&sport=constructor",
-    "/api/scores?teamId=21&sport=NFL&teamid=21",    // names are case-sensitive
+    "/api/scores?teamId=21&sport=NFL&teamid=21", // names are case-sensitive
     `/api/scores?teamId=21&sport=NFL&pad=${"a".repeat(300)}`,
   ];
   for (const url of bad) assert.equal(checkQuery(req(url), TEAM_SPEC).ok, false, url);
@@ -100,10 +156,10 @@ test("unknown, repeated, missing, empty and malformed params are rejected", () =
 
 test("valid but differently written requests redirect to one canonical URL", () => {
   for (const url of [
-    "/api/scores?sport=NFL&teamId=21",              // swapped
-    "/api/scores?teamId=21&sport=%4EFL",            // %-encoded letter
+    "/api/scores?sport=NFL&teamId=21", // swapped
+    "/api/scores?teamId=21&sport=%4EFL", // %-encoded letter
     "/api/scores?teamId=%32%31&sport=NFL",
-    "/api/scores?teamId=21&sport=NFL&",             // stray &
+    "/api/scores?teamId=21&sport=NFL&", // stray &
     "/api/scores?&teamId=21&sport=NFL",
   ]) {
     const q = checkQuery(req(url), TEAM_SPEC);
@@ -140,7 +196,10 @@ test("guard: 405 for other methods, 400 keeps the route's shape, 308 points at t
   assert.match(res.headers["cache-control"], /s-maxage/);
 
   res = mockRes();
-  assert.deepEqual(guard(req("/api/roster?teamId=21&sport=NFL", { method: "HEAD" }), res, TEAM_SPEC), { teamId: "21", sport: "NFL" });
+  assert.deepEqual(guard(req("/api/roster?teamId=21&sport=NFL", { method: "HEAD" }), res, TEAM_SPEC), {
+    teamId: "21",
+    sport: "NFL",
+  });
 });
 
 test("clientIp prefers Vercel's x-real-ip, then the first x-forwarded-for", () => {
@@ -165,7 +224,12 @@ test("scores/roster: junk is rejected before any ESPN call; unknown team is a 40
 });
 
 test("teams: one known code or SOCCER, nothing else", async () => {
-  for (const url of ["/api/teams?sport=nfl", "/api/teams?sport=NFL&x=1", "/api/teams", "/api/teams?sport=constructor"]) {
+  for (const url of [
+    "/api/teams?sport=nfl",
+    "/api/teams?sport=NFL&x=1",
+    "/api/teams",
+    "/api/teams?sport=constructor",
+  ]) {
     const res = await call(teams, url);
     assert.equal(res.statusCode, 400, url);
     assert.deepEqual(res.body.teams, []);
@@ -173,7 +237,10 @@ test("teams: one known code or SOCCER, nothing else", async () => {
   assert.equal(espnCalls.length, 0);
   const ok = await call(teams, "/api/teams?sport=NFL");
   assert.equal(ok.statusCode, 200);
-  assert.deepEqual(ok.body.teams.map(t => t.id), ["6", "21"]);
+  assert.deepEqual(
+    ok.body.teams.map(t => t.id),
+    ["6", "21"],
+  );
 });
 
 test("check: no params allowed, results cached at the CDN", async () => {
@@ -197,7 +264,8 @@ test("memory counter: counts within the window, starts over after it", () => {
 test("get-meat: per-IP rate limit answers 429 with Retry-After, other IPs unaffected", async () => {
   process.env.RECAP_RATE_LIMIT = "3";
   try {
-    for (let i = 0; i < 3; i++) assert.equal((await call(meat, "/api/get-meat?teamId=21&sport=NFL&junk=1")).statusCode, 400);
+    for (let i = 0; i < 3; i++)
+      assert.equal((await call(meat, "/api/get-meat?teamId=21&sport=NFL&junk=1")).statusCode, 400);
     const res = await call(meat, "/api/get-meat?teamId=21&sport=NFL");
     assert.equal(res.statusCode, 429);
     assert.ok(Number(res.headers["retry-after"]) > 0);
@@ -232,7 +300,8 @@ test("budget day follows Pacific time", () => {
 
 test("get-meat: budget used up → the usual 'Recap unavailable' answer, no ESPN or Gemini calls", async () => {
   process.env.GEMINI_DAILY_LIMIT = "1";
-  const hadKey = "GEMINI_API_KEY" in process.env, oldKey = process.env.GEMINI_API_KEY;
+  const hadKey = "GEMINI_API_KEY" in process.env,
+    oldKey = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = "test-not-real";
   try {
     await limits.takeGeminiCall();
@@ -245,7 +314,8 @@ test("get-meat: budget used up → the usual 'Recap unavailable' answer, no ESPN
     assert.equal(espnCalls.length, 0);
   } finally {
     delete process.env.GEMINI_DAILY_LIMIT;
-    if (hadKey) process.env.GEMINI_API_KEY = oldKey; else delete process.env.GEMINI_API_KEY;
+    if (hadKey) process.env.GEMINI_API_KEY = oldKey;
+    else delete process.env.GEMINI_API_KEY;
   }
 });
 

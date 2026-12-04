@@ -36,24 +36,24 @@ Without `GEMINI_API_KEY`, everything works except recaps.
 
 Set in Vercel → Settings → Environment Variables. `.env.example` lists the names (no values).
 
-| Name | Required | What it does |
-|---|---|---|
-| `GEMINI_API_KEY` | Yes, for recaps | Google AI Studio API key. |
-| `GEMINI_MODEL` | No | Primary model. Default `gemini-3.5-flash-lite`. |
-| `GEMINI_FALLBACK_MODEL` | No | Used when the primary is busy, rate limited or retired. Default `gemini-2.5-flash-lite`; empty turns it off. |
-| `GEMINI_DAILY_LIMIT` | No | Gemini calls per day for the whole site (default 900; a recap uses 2). Resets at midnight Pacific. |
-| `RECAP_RATE_LIMIT` | No | Recap requests one visitor may make per 10 minutes (default 30). |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | No | Shared counters for the two limits above (Upstash free tier, added by Vercel's Upstash integration). Without them each server counts on its own. |
+| Name                                                 | Required        | What it does                                                                                                                                     |
+| ---------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GEMINI_API_KEY`                                     | Yes, for recaps | Google AI Studio API key.                                                                                                                        |
+| `GEMINI_MODEL`                                       | No              | Primary model. Default `gemini-3.5-flash-lite`.                                                                                                  |
+| `GEMINI_FALLBACK_MODEL`                              | No              | Used when the primary is busy, rate limited or retired. Default `gemini-2.5-flash-lite`; empty turns it off.                                     |
+| `GEMINI_DAILY_LIMIT`                                 | No              | Gemini calls per day for the whole site (default 900; a recap uses 2). Resets at midnight Pacific.                                               |
+| `RECAP_RATE_LIMIT`                                   | No              | Recap requests one visitor may make per 10 minutes (default 30).                                                                                 |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | No              | Shared counters for the two limits above (Upstash free tier, added by Vercel's Upstash integration). Without them each server counts on its own. |
 
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `npm run lint` | ESLint (React hooks rules and accessibility checks); fails on any warning. |
-| `npm run test:api` | All tests in `tests/` (Node's built-in test runner, no network). |
-| `npm run build` | Production build into `build/`. Use `CI=true` to fail on warnings, as CI does. |
-| `npm run format` | Reformat everything with Prettier. `npm run format:check` only checks. |
-| `npm start` | React dev server only (no `/api`; use `vercel dev` instead). |
+| Command            | What it does                                                                   |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `npm run lint`     | ESLint (React hooks rules and accessibility checks); fails on any warning.     |
+| `npm run test:api` | All tests in `tests/` (Node's built-in test runner, no network).               |
+| `npm run build`    | Production build into `build/`. Use `CI=true` to fail on warnings, as CI does. |
+| `npm run format`   | Reformat everything with Prettier. `npm run format:check` only checks.         |
+| `npm start`        | React dev server only (no `/api`; use `vercel dev` instead).                   |
 
 ## Deploying
 

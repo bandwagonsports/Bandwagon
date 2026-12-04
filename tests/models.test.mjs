@@ -138,6 +138,18 @@ test("silent reroute by Google is logged once as MODEL REROUTED", async () => {
   assert.equal(errors.filter(e => /MODEL REROUTED/.test(e)).length, 0); // not repeated on the same server
 });
 
+test("primary still overloaded (503) after its retry: backup model makes the recap, no MODEL alarm", async () => {
+  google["gemini-3.5-flash-lite"] = () => geminiErr(503, "This model is currently experiencing high demand.");
+  const res = await recap();
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body.whatYouMissed, /Eagles/);
+  // writer: primary, primary retry, backup. Fact check: the same again.
+  assert.equal(geminiCalls.filter(m => m === "gemini-3.5-flash-lite").length, 4);
+  assert.equal(geminiCalls.filter(m => m === "gemini-2.5-flash-lite").length, 2);
+  assert.ok(!errors.some(e => /MODEL (UNAVAILABLE|ACCESS DENIED)/.test(e)));
+  assert.ok(!errors.some(e => /fact check skipped/.test(e)));
+});
+
 test("ordinary server error is not hidden as a model problem", async () => {
   google["gemini-3.5-flash-lite"] = () => geminiErr(500, "Internal error");
   const res = await recap();

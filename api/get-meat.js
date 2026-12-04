@@ -130,9 +130,10 @@ async function callGemini(system, prompt, cfg, schema) {
       await sleep(2000);
       res = await requestModel(model, system, prompt, cfg, schema);
     }
-    if (res.status === 429) {            // rate limited: move on to the fallback model
-      problems.push(`${model}: 429`);
-      console.warn(`[get-meat] ${model} rate limited, trying fallback`);
+    // Rate limited (429), or still overloaded after the retry (503): this model is busy, so try the fallback
+    if (res.status === 429 || res.status === 503) {
+      problems.push(`${model}: ${res.status}`);
+      console.warn(`[get-meat] ${model} ${res.status === 429 ? "rate limited" : "overloaded"}, trying fallback`);
       continue;
     }
     if (!res.ok) {

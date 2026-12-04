@@ -20,12 +20,17 @@ export const SPEC = [["teamId", PARAMS.teamId], ["sport", PARAMS.league]];
 class BudgetError extends Error {}
 
 // ── Model settings: change these in Vercel → Settings → Environment Variables, no code edit needed.
-//   GEMINI_MODEL           primary model (default gemini-2.5-flash-lite)
-//   GEMINI_FALLBACK_MODEL  used when the primary hits its rate limit (HTTP 429). Set to empty to turn off.
-// If 2.5-flash-lite is ever retired, swap them: GEMINI_MODEL=gemini-3.5-flash-lite and
-// GEMINI_FALLBACK_MODEL empty. (Don't use gemini-2.5-flash: Google shut it down on Dec 1, 2026.)
-const PRIMARY_MODEL  = (process.env.GEMINI_MODEL || "gemini-2.5-flash-lite").trim();
-const FALLBACK_MODEL = (process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.5-flash-lite").trim();
+//   GEMINI_MODEL           primary model (default gemini-3.5-flash-lite)
+//   GEMINI_FALLBACK_MODEL  used when the primary is rate limited (429) or missing/retired (see below).
+//                          Set to empty to turn off.
+// Checked against Google's docs on Dec 4, 2026 (aistudio.google.com/docs/deprecations):
+//   gemini-3.5-flash-lite  stable, no shutdown date announced. Free on the free tier.
+//   gemini-2.5-flash-lite  still served "until further notice", no shutdown date. Free on the free tier.
+//                          Only works for projects that already used Gemini 2.5, so it's the fallback.
+//   gemini-2.5-flash       deprecated Dec 1, 2026: Google now silently answers it with 3.5-flash-lite. Don't use.
+// If a model is ever retired, the logs say so loudly ("MODEL UNAVAILABLE"); swap the settings above.
+const PRIMARY_MODEL  = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+const FALLBACK_MODEL = (process.env.GEMINI_FALLBACK_MODEL ?? "gemini-2.5-flash-lite").trim();
 
 // Per-job settings for 2.5 models. Thinking tokens count against maxOutputTokens, so thinking is off.
 // If the fact checker starts missing mistakes, try CHECK = { maxOutputTokens: 1536, thinkingBudget: 256, ... }.
@@ -82,12 +87,43 @@ export function parseModelJson(data, model = "Gemini") {
   }
 }
 
+/**
+ * Sorts a failed Gemini answer: "missing" (model not found, deprecated or retired),
+ * "denied" (403: this project or key may not use the model), or null for anything else.
+ * `message` is Google's error text.
+ */
+export function classifyModelError(status, message = "") {
+  const gone = /deprecat|no longer (?:available|supported)|not found|not supported|shut ?down|retired|discontinued/i.test(message);
+  if (status === 404 || status === 410) return "missing";
+  if ((status === 400 || status === 403) && gone) return "missing";
+  if (status === 403) return "denied";
+  return null;
+}
+
+/**
+ * Google answers retired models with a different model (gemini-2.5-flash → 3.5-flash-lite) without an error.
+ * The answer's modelVersion says which model really replied. True when that isn't the one we asked for.
+ */
+export function wasRerouted(requested, data) {
+  const v = String(data?.modelVersion || "").replace(/^models\//, "");
+  return !!v && !v.startsWith(requested);
+}
+
+async function errorMessage(res) {
+  try {
+    const t = await res.text();
+    try { return String(JSON.parse(t)?.error?.message || t).slice(0, 300); } catch { return t.slice(0, 300); }
+  } catch { return ""; }
+}
+
+const reroutedWarned = new Set(); // one warning per model per warm server, so the logs aren't flooded
+
 // Asks Gemini for an answer in the given JSON shape and returns it as an object.
 async function callGemini(system, prompt, cfg, schema) {
   const models = [PRIMARY_MODEL];
   if (FALLBACK_MODEL && FALLBACK_MODEL !== PRIMARY_MODEL) models.push(FALLBACK_MODEL);
 
-  let lastStatus;
+  const problems = [];
   for (const model of models) {
     let res = await requestModel(model, system, prompt, cfg, schema);
     if (res.status === 503) {            // temporarily overloaded: one short retry on the same model
@@ -95,14 +131,33 @@ async function callGemini(system, prompt, cfg, schema) {
       res = await requestModel(model, system, prompt, cfg, schema);
     }
     if (res.status === 429) {            // rate limited: move on to the fallback model
-      lastStatus = 429;
+      problems.push(`${model}: 429`);
       console.warn(`[get-meat] ${model} rate limited, trying fallback`);
       continue;
     }
-    if (!res.ok) throw new Error(`Gemini ${model} error: ${res.status}`);
-    return parseModelJson(await res.json(), model);
+    if (!res.ok) {
+      const msg  = await errorMessage(res);
+      const kind = classifyModelError(res.status, msg);
+      if (kind === "missing") {
+        console.error(`[get-meat] MODEL UNAVAILABLE: ${model} returned ${res.status} (${msg}). ` +
+          `It may be retired: set GEMINI_MODEL / GEMINI_FALLBACK_MODEL in Vercel to a current model.`);
+      } else if (kind === "denied") {
+        console.error(`[get-meat] MODEL ACCESS DENIED: ${model} returned 403 (${msg}). ` +
+          `This project or API key may not be allowed to use it; check the key, or switch models in Vercel.`);
+      }
+      if (!kind) throw new Error(`Gemini ${model} error: ${res.status} ${msg}`.trim());
+      problems.push(`${model}: ${res.status}`);
+      continue;                          // try the fallback so readers still get a recap
+    }
+    const data = await res.json();
+    if (wasRerouted(model, data) && !reroutedWarned.has(model)) {
+      reroutedWarned.add(model);
+      console.error(`[get-meat] MODEL REROUTED: asked for ${model} but ${data.modelVersion} answered. ` +
+        `Google has probably retired ${model}; update GEMINI_MODEL / GEMINI_FALLBACK_MODEL in Vercel.`);
+    }
+    return parseModelJson(data, model);
   }
-  throw new Error(`Gemini rate limited on all models (${models.join(", ")}): ${lastStatus}`);
+  throw new Error(`Gemini failed on all models (${problems.join(", ")})`);
 }
 
 // ── The exact shapes Gemini must fill in ─────────────────────────────────────

@@ -6,7 +6,17 @@ import assert from "node:assert/strict";
 const store = new Map();
 globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 
-const { loadSaved, saveState, migrateV1 } = await import("../src/storage.js");
+const { loadSaved, saveState, migrateV1, clearSaved } = await import("../src/storage.js");
+
+test("Clear my data removes saved picks and offline score copies, but keeps the app's own files", async () => {
+  store.set("bandwagon_v1", "{}");
+  const caches = new Set(["bw-api-v1", "bw-pages-v1", "bw-static-v1", "someone-else"]);
+  globalThis.caches = { keys: async () => [...caches], delete: async k => caches.delete(k) };
+  await clearSaved();
+  delete globalThis.caches;
+  assert.equal(store.has("bandwagon_v1"), false);
+  assert.deepEqual([...caches], ["bw-pages-v1", "bw-static-v1", "someone-else"]);
+});
 const { resultLetter } = await import("../src/utils.js");
 
 test("version 1 picks become full team records; unknown IDs are dropped", () => {

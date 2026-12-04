@@ -75,4 +75,10 @@ export function saveState({ groups, picks, streak, lastCheckIn }) {
 
 export function clearSaved() {
   try { localStorage.removeItem(STORE_KEY); } catch {}
+  // Also the offline copies of scores and recaps kept by public/sw.js (the app's own files can stay)
+  try {
+    const store = globalThis.caches;
+    if (store) return store.keys().then(keys => Promise.all(keys.filter(k => k.startsWith("bw-api-")).map(k => store.delete(k)))).catch(() => {});
+  } catch {}
+  return Promise.resolve();
 }

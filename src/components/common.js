@@ -36,6 +36,7 @@ export function Footer() {
         <a href={`mailto:${CONTACT_EMAIL}`}>Contact</a>
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
+        <a href="/accessibility">Accessibility</a>
       </nav>
     </footer>
   );

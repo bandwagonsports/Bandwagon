@@ -44,17 +44,18 @@ export default function SettingsSheet({ onClose, onEditTeams, onManageTeams, onC
           <a href={`mailto:${CONTACT_EMAIL}`}>Contact us</a>
           <a href="/privacy">Privacy Policy</a>
           <a href="/terms">Terms of Use</a>
+          <a href="/accessibility">Accessibility</a>
         </p>
 
         <h3>YOUR DATA</h3>
-        <p style={{ marginBottom: 10 }}>Your teams and streak are saved only in this browser, on this device.</p>
+        <p style={{ marginBottom: 10 }}>Your teams, streak and offline copies of scores and recaps are saved only in this browser, on this device.</p>
         {!confirming ? (
           <button ref={clearRef} className="btn" onClick={() => setConfirming(true)} style={{ background: "transparent", color: C.redText, border: `1px solid ${C.red}88`, width: "100%" }}>
             Clear my data
           </button>
         ) : (
           <div style={{ border: `1px solid ${C.red}88`, borderRadius: 12, padding: 14, background: C.bgDeep }}>
-            <p style={{ color: C.cream, marginBottom: 12 }}>Delete your teams and streak from this device? This can't be undone.</p>
+            <p style={{ color: C.cream, marginBottom: 12 }}>Delete your teams, streak and saved scores from this device? This can't be undone.</p>
             <div style={{ display: "flex", gap: 10 }}>
               <button ref={cancelRef} className="btn" onClick={() => setConfirming(false)} style={{ flex: 1, background: "transparent", color: C.cream, border: `1px solid ${C.dusty}55`, fontFamily: HEAD_FONT }}>Cancel</button>
               <button className="btn" onClick={onClearData} style={{ flex: 1, background: C.red, color: "#fff" }}>Yes, clear it</button>

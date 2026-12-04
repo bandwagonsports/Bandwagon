@@ -1,9 +1,10 @@
 // One team's Home: What You Missed (AI recap), Up Next, and a Hot Takes preview.
 import { C, BODY_FONT, ratingColor } from "../theme";
 import { friendlyDate, gameTime, scoreLine, matchup, seasonNote } from "../utils";
-import { Shimmer } from "./common";
+import { Shimmer, ShareButton } from "./common";
+import { recapShare, isShareable } from "../share";
 
-export default function TeamHome({ sport, tc, scores, scoresLoading, scoresError, meat, meatLoading, onSeeTakes, now }) {
+export default function TeamHome({ team, sport, tc, scores, scoresLoading, scoresError, meat, meatLoading, onSeeTakes, onToast, now }) {
   const small = { fontSize: 11, color: C.dusty, fontFamily: BODY_FONT };
   const note = seasonNote(sport, scores);
   return (
@@ -19,9 +20,17 @@ export default function TeamHome({ sport, tc, scores, scoresLoading, scoresError
           </div>
           <div style={{ padding: "10px 15px 15px" }}>
             {meatLoading ? <Shimmer lines={3} /> : (
-              <p style={{ fontSize: 13, lineHeight: 1.65, color: C.cream, fontFamily: BODY_FONT }}>
-                {meat?.whatYouMissed || "No recap yet. Check back after the next game."}
-              </p>
+              <>
+                <p style={{ fontSize: 13, lineHeight: 1.65, color: C.cream, fontFamily: BODY_FONT }}>
+                  {meat?.whatYouMissed || "No recap yet. Check back after the next game."}
+                </p>
+                {isShareable(meat?.whatYouMissed) && (
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 4, marginBottom: -8 }}>
+                    <ShareButton what={`${team.name} recap`} onDone={onToast}
+                      getItem={() => recapShare(team, sport, scores?.lastGame, meat.whatYouMissed)} />
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

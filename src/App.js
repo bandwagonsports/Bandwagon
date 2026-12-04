@@ -274,7 +274,7 @@ export default function Bandwagon() {
       <>
         <h1 className="sr-only">{team.full || team.name}</h1>
         {bar}
-        <TeamHome sport={sport} tc={tc} scores={scores} scoresLoading={scoresLoading} scoresError={scoresError}
+        <TeamHome team={team} onToast={setToast} sport={sport} tc={tc} scores={scores} scoresLoading={scoresLoading} scoresError={scoresError}
           meat={meat} meatLoading={meatLoading} onSeeTakes={() => changeTab("Water Cooler")} now={now} />
       </>
     );
@@ -286,7 +286,7 @@ export default function Bandwagon() {
       </>
     );
     if (activeTab === "Roster") return <RosterTab key={curKey} teamKey={curKey} team={team} sport={sport} tc={tc} ta={ta} />;
-    return <WaterCoolerTab meat={meat} meatLoading={meatLoading} />;
+    return <WaterCoolerTab team={team} meat={meat} meatLoading={meatLoading} onToast={setToast} />;
   }
 
   // ─── Render ─────────────────────────────────────────────────────────────

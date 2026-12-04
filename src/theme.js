@@ -93,6 +93,7 @@ input::placeholder{color:${C.dusty};opacity:.8}
 .bn-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 8px;border:none;background:transparent;cursor:pointer;font-family:${BODY_FONT};font-size:11px;font-weight:700;letter-spacing:.2px}
 .tcard{display:block;width:100%;text-align:left;border:1px solid ${C.dusty}22;cursor:pointer;padding:14px 15px;color:${C.cream};font-family:${HEAD_FONT}}
 .text-btn{background:none;border:none;cursor:pointer;font-family:${BODY_FONT}}
+.share-btn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:${C.gold};padding:6px 4px;min-height:32px}
 .backdrop{position:fixed;inset:0;z-index:90;background:#0008}
 .sheet{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;max-height:88vh;overflow-y:auto;z-index:100;background:${C.bgCard};border-radius:18px 18px 0 0;border:1px solid ${C.dusty}33;padding:18px 18px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -8px 40px #000c;animation:su .25s ease}
 .sheet h3{font-size:11px;font-weight:800;color:${C.dusty};letter-spacing:1px;margin:20px 0 8px;font-family:${BODY_FONT}}

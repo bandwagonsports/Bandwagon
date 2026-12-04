@@ -2,6 +2,8 @@
 import { useEffect, useRef } from "react";
 import { C, readableOn } from "../theme";
 import { CONTACT_EMAIL } from "../data";
+import { Share2 } from "lucide-react";
+import { shareOrCopy } from "../share";
 
 export function Shimmer({ lines = 3 }) {
   return (
@@ -36,6 +38,23 @@ export function Footer() {
         <a href="/terms">Terms</a>
       </nav>
     </footer>
+  );
+}
+
+/**
+ * Small "Share" button. `getItem` builds { title, text } when tapped; `onDone(message)` shows the result
+ * (e.g. "Copied to clipboard"). Nothing is shown when the share menu was just closed.
+ */
+export function ShareButton({ getItem, onDone, label = "Share", what, style }) {
+  async function go() {
+    const result = await shareOrCopy(getItem());
+    if (result === "copied") onDone?.("Copied. Paste it anywhere.");
+    else if (result === "failed") onDone?.("Couldn't share. Try again.");
+  }
+  return (
+    <button className="text-btn share-btn" onClick={go} aria-label={what ? `${label} ${what}` : undefined} style={style}>
+      <Share2 size={14} aria-hidden="true" /> {label}
+    </button>
   );
 }
 

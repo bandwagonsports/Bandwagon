@@ -1,8 +1,9 @@
 // Water Cooler: the full set of graded hot takes plus talking points, from the AI recap.
 import { C, BODY_FONT, ratingColor } from "../theme";
-import { Shimmer } from "./common";
+import { Shimmer, ShareButton } from "./common";
+import { takeShare, pointsShare, isShareable } from "../share";
 
-export default function WaterCoolerTab({ meat, meatLoading }) {
+export default function WaterCoolerTab({ team, meat, meatLoading, onToast }) {
   const muted = { fontSize: 13, color: C.dusty, fontFamily: BODY_FONT };
   return (
     <div>
@@ -19,6 +20,9 @@ export default function WaterCoolerTab({ meat, meatLoading }) {
               <span style={{ fontSize: 24, fontWeight: 900, color: ratingColor(item.rating), letterSpacing: -1 }}>{item.rating}</span>
             </div>
             <p style={{ fontSize: 13, fontFamily: BODY_FONT, lineHeight: 1.55, color: C.cream }}>{item.take}</p>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 2, marginBottom: -8 }}>
+              <ShareButton what={`hot take: ${item.label}`} onDone={onToast} getItem={() => takeShare(team, item)} />
+            </div>
           </div>
         ))
       ) : (
@@ -44,6 +48,11 @@ export default function WaterCoolerTab({ meat, meatLoading }) {
           {meat.waterCooler.split("\n").filter(l => l.trim()).map((line, i) => (
             <p key={i} style={{ fontSize: 13, lineHeight: 1.6, color: C.cream, fontFamily: BODY_FONT, marginBottom: 8 }}>{line.replace(/^\s*[-*•]\s*/, "• ")}</p>
           ))}
+          {isShareable(meat.waterCooler) && (
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -8 }}>
+              <ShareButton what="talking points" onDone={onToast} getItem={() => pointsShare(team, meat.waterCooler)} />
+            </div>
+          )}
         </div>
       ) : (
         <div className="card" style={{ padding: 16, border: `1px solid ${C.dusty}22` }}>

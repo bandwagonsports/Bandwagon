@@ -21,6 +21,13 @@ test("rookies, MLB bats/throws, NHL shooting hand", () => {
   assert.equal(playerDetails({ hand: { displayValue: "Right" } }).shoots, "Right");
 });
 
+test("handedness only for the sport it belongs to", () => {
+  const a = { hand: { displayValue: "Left" }, bats: { displayValue: "Right" }, throws: { displayValue: "Right" } };
+  assert.deepEqual(playerDetails(a, "Quarterback", "NFL"), { positionName: "Quarterback" });
+  assert.deepEqual(playerDetails(a, "Center", "NHL"), { positionName: "Center", shoots: "Left" });
+  assert.deepEqual(playerDetails(a, "Pitcher", "MLB"), { positionName: "Pitcher", bats: "Right", throws: "Right" });
+});
+
 test("soccer player: nationality; empty birthplace and missing facts are left out", () => {
   const d = playerDetails({ citizenship: "Spain", birthPlace: {}, injuries: [] }, "Goalkeeper");
   assert.deepEqual(d, { positionName: "Goalkeeper", nationality: "Spain" });

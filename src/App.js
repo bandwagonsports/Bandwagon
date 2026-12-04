@@ -191,6 +191,7 @@ export default function Bandwagon() {
     setActiveKey(null);
     setActiveTab("Home");
     setScreen("app");
+    window.scrollTo(0, 0);
   }
   function editTeams() {
     setSettingsOpen(false);
@@ -205,6 +206,7 @@ export default function Bandwagon() {
     setManage(null);
     setSportStep(0);
     setScreen(groups.length ? "teams" : "sports");
+    window.scrollTo(0, 0);
   }
   // "Your teams" panel: hold a team circle, or open it from Settings
   function openManage(key, el) {
@@ -212,6 +214,14 @@ export default function Bandwagon() {
     setStreakOpen(false);
     setSettingsOpen(false);
     setManage({ key });
+  }
+  function closeManage() {
+    // If the team that was held got removed, focus the first circle in the bar instead
+    if (!manageReturnRef.current?.isConnected) manageReturnRef.current = null;
+    setManage(null);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) document.querySelector('[aria-label="Your teams"] button')?.focus();
+    });
   }
   function moveTeam(key, dir) {
     setPicks(p => {
@@ -312,7 +322,7 @@ export default function Bandwagon() {
           )}
           {manage && (
             <ManageTeamsSheet teams={allTeams} highlightKey={manage.key} onMove={moveTeam} onRemove={removeTeam}
-              onAdd={addTeams} onClose={() => setManage(null)} returnFocusRef={manageReturnRef} />
+              onAdd={addTeams} onClose={closeManage} returnFocusRef={manageReturnRef} />
           )}
         </>
       )}

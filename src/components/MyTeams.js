@@ -2,7 +2,7 @@
 import { ChevronRight } from "lucide-react";
 import { C, BODY_FONT } from "../theme";
 import { sportLabel } from "../data";
-import { friendlyDate, scoreLine, matchup, seasonNote } from "../utils";
+import { friendlyDate, gameTime, scoreLine, matchup, seasonNote } from "../utils";
 import { TeamMark, Shimmer } from "./common";
 
 export default function MyTeams({ teams, scoresMap, onOpen, now }) {
@@ -49,7 +49,7 @@ function TeamCard({ x, s, onOpen, now }) {
           </>}
           <span style={small}>Next</span>
           {d.nextGame
-            ? <span style={{ color: C.cream }}>{matchup(d.nextGame)}<span style={small}> · {friendlyDate(d.nextGame.date, { time: true, now })}{d.nextGame.competition ? ` · ${d.nextGame.competition}` : ""}</span></span>
+            ? <span style={{ color: C.cream }}>{matchup(d.nextGame)}<span style={small}> · {gameTime(d.nextGame, now)}{d.nextGame.competition ? ` · ${d.nextGame.competition}` : ""}</span></span>
             : <span style={{ color: C.tan }}>{note}</span>}
         </span>
       )}

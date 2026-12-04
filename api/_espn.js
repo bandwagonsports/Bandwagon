@@ -146,6 +146,7 @@ export function parseEvent(ev, teamId, { seasonName } = {}) {
     stage,
     competition: null,
     date:      ev.date || comp.date || null,
+    timeTbd:   comp.timeValid === false || ev.timeValid === false, // start time not set yet (ESPN shows midnight ET)
     homeAway:  me.homeAway || "home",
     opponent:  oppName,
     oppAbbr:   opp.team?.abbreviation || oppName.substring(0, 3).toUpperCase(),

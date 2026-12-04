@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { List, CalendarDays } from "lucide-react";
 import { C, BODY_FONT, readableOn } from "../theme";
 import { sportLabel } from "../data";
-import { dayKey, daysFrom, friendlyDate, scoreLine, matchup, resultLetter } from "../utils";
+import { dayKey, daysFrom, friendlyDate, gameWhen, gameTime, scoreLine, matchup, resultLetter } from "../utils";
 import { Shimmer, TeamMark, teamAbbr } from "./common";
 
 let lastView = "list"; // remembered across team switches while the page is open
@@ -20,7 +20,7 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
   const todayKey = dayKey(now);
   const gamesByDay = useMemo(() => {
     const map = {};
-    (scores?.games || []).forEach(g => { if (g.date && !g.canceled) map[dayKey(g.date)] = g; });
+    (scores?.games || []).forEach(g => { if (g.date && !g.canceled) map[dayKey(gameWhen(g))] = g; });
     return map;
   }, [scores]);
   const small = { fontSize: 11, color: C.dusty, fontFamily: BODY_FONT };
@@ -129,7 +129,7 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
               <>
                 <div style={{ fontSize: 18, fontWeight: 900, color: C.cream, marginBottom: 4 }}>{matchup(g)}</div>
                 <div style={{ fontSize: 12, color: C.tan, fontFamily: BODY_FONT }}>
-                  {g.completed ? scoreLine(g, team.sport) : friendlyDate(g.date, { time: true, now })}{g.competition ? ` · ${g.competition}` : ""}
+                  {g.completed ? scoreLine(g, team.sport) : gameTime(g, now)}{g.competition ? ` · ${g.competition}` : ""}
                 </div>
               </>
             ) : (
@@ -164,7 +164,7 @@ function GameList({ games, sport, loading, now }) {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 800, color: C.cream }}>{matchup(g)}</div>
                   <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT }}>
-                    {friendlyDate(g.date, { time: !g.completed, now })}{g.stage ? ` · ${g.stage}` : ""}{g.canceled ? " · Postponed" : ""}
+                    {g.completed ? friendlyDate(g.date, { now }) : gameTime(g, now)}{g.stage ? ` · ${g.stage}` : ""}{g.canceled ? " · Postponed" : ""}
                   </div>
                 </div>
                 {g.completed && g.teamScore != null && (
@@ -200,7 +200,7 @@ export function AllSchedule({ teams, scoresMap, now }) {
   const rows = [];
   teams.forEach(x => (scoresMap[x.key]?.data?.games || []).forEach(g => {
     if (!g.date || g.canceled) return;
-    const n = daysFrom(g.date, now);
+    const n = daysFrom(gameWhen(g), now);
     if (g.completed ? n >= -7 && n <= 0 : n >= 0 && n <= 14) rows.push({ x, g });
   }));
   const recent   = rows.filter(r => r.g.completed).sort((a, b) => new Date(b.g.date) - new Date(a.g.date));
@@ -218,7 +218,7 @@ export function AllSchedule({ teams, scoresMap, now }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 15, fontWeight: 800, color: C.cream }}>{x.t.name} <span style={{ fontWeight: 600, color: C.tan }}>{matchup(g)}</span></div>
                 <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT }}>
-                  {g.competition || sportLabel(x.sp)} · {friendlyDate(g.date, { time: !g.completed, now })}
+                  {g.competition || sportLabel(x.sp)} · {g.completed ? friendlyDate(g.date, { now }) : gameTime(g, now)}
                 </div>
               </div>
               {g.completed && (

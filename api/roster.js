@@ -84,7 +84,9 @@ function groupFor(sport, abbr, name) {
  * Extra facts for the player card, only what ESPN's roster gives (no photos: those would load from ESPN's servers).
  * Empty values are left out so the card only shows real info.
  */
-export function playerDetails(a, fullPos) {
+export function playerDetails(a, fullPos, sport) {
+  // Handedness only where it means something (ESPN also fills `hand` for e.g. NFL players, unreliably)
+  const mlb = !sport || sport === "MLB", nhl = !sport || sport === "NHL";
   const b = a.birthPlace || {};
   const born = b.displayText || [b.city, b.state || b.country].filter(Boolean).join(", ");
   const years = a.experience?.years;
@@ -97,9 +99,9 @@ export function playerDetails(a, fullPos) {
     nationality:  a.citizenship || null,
     college:      a.college?.name || null,
     experience:   typeof years === "number" ? (years === 0 ? "Rookie" : `${years} year${years === 1 ? "" : "s"}`) : null,
-    bats:         a.bats?.displayValue || null,
-    throws:       a.throws?.displayValue || null,
-    shoots:       a.hand?.displayValue || null,
+    bats:         mlb ? a.bats?.displayValue || null : null,
+    throws:       mlb ? a.throws?.displayValue || null : null,
+    shoots:       nhl ? a.hand?.displayValue || null : null,
     injury:       injury && !/^active$/i.test(injury) ? injury : null, // e.g. "Questionable", "Out"
   };
   return Object.fromEntries(Object.entries(d).filter(([, v]) => v != null && v !== ""));
@@ -140,7 +142,7 @@ export default async function handler(req, res) {
         age:      a.age ?? null,
         // The exact position still shows under each name; spelled out in "Other" since those are less familiar
         position: (pos === OTHER ? fullPos || abbr : abbr || fullPos) || "—",
-        ...playerDetails(a, fullPos),
+        ...playerDetails(a, fullPos, sport),
       });
     });
 

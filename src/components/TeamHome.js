@@ -1,6 +1,6 @@
 // One team's Home: What You Missed (AI recap), Up Next, and a Hot Takes preview.
 import { C, BODY_FONT, ratingColor } from "../theme";
-import { friendlyDate, scoreLine, matchup, seasonNote } from "../utils";
+import { friendlyDate, gameTime, scoreLine, matchup, seasonNote } from "../utils";
 import { Shimmer } from "./common";
 
 export default function TeamHome({ sport, tc, scores, scoresLoading, scoresError, meat, meatLoading, onSeeTakes, now }) {
@@ -38,7 +38,7 @@ export default function TeamHome({ sport, tc, scores, scoresLoading, scoresError
               <>
                 <div>
                   <div style={{ fontSize: 20, fontWeight: 900, color: C.cream }}>{matchup(scores.nextGame)}</div>
-                  <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT, marginTop: 2 }}>{friendlyDate(scores.nextGame.date, { time: true, now })}{scores.nextGame.competition ? ` · ${scores.nextGame.competition}` : ""}</div>
+                  <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT, marginTop: 2 }}>{gameTime(scores.nextGame, now)}{scores.nextGame.competition ? ` · ${scores.nextGame.competition}` : ""}</div>
                 </div>
                 <div aria-hidden="true" style={{ width: 46, height: 46, borderRadius: 11, background: C.bgDeep, border: `1px solid ${C.dusty}33`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 800, color: C.dusty }}>
                   {scores.nextGame.oppAbbr}

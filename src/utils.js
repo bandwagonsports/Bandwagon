@@ -16,9 +16,9 @@ export function daysFrom(date, now = new Date()) {
 /**
  * Friendly date: "Today", "Tomorrow", "Yesterday", "Saturday" (this week ahead),
  * "3 days ago" (this past week), otherwise "Sat, Dec 6" (+ year if not this year).
- * With { time: true } adds the start time: "Tomorrow · 1:00 PM".
+ * With { time: true } adds the start time: "Tomorrow · 1:00 PM" (or "Time TBD" with { tbd: true }).
  */
-export function friendlyDate(dateStr, { time = false, now = new Date() } = {}) {
+export function friendlyDate(dateStr, { time = false, tbd = false, now = new Date() } = {}) {
   if (!dateStr) return "TBD";
   const d = new Date(dateStr);
   if (isNaN(d)) return "TBD";
@@ -30,8 +30,26 @@ export function friendlyDate(dateStr, { time = false, now = new Date() } = {}) {
   else if (n > 1 && n < 7) label = d.toLocaleDateString("en-US", { weekday: "long" });
   else if (n < -1 && n > -7) label = `${-n} days ago`;
   else label = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
-  if (time) label += ` · ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+  if (time) label += ` · ${tbd ? "Time TBD" : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
   return label;
+}
+
+/**
+ * When a game is, for showing and for the calendar. ESPN dates games without a set start time
+ * at midnight US Eastern, which in other time zones can fall on the day before, so those
+ * (timeTbd) use noon local time on ESPN's Eastern date instead.
+ */
+export function gameWhen(g) {
+  if (!g?.timeTbd || !g.date) return g?.date || null;
+  const d = new Date(g.date);
+  if (isNaN(d)) return g.date;
+  const [m, day, y] = d.toLocaleDateString("en-US", { timeZone: "America/New_York" }).split("/").map(Number);
+  return new Date(y, m - 1, day, 12).toISOString();
+}
+
+/** "Sunday · 4:05 PM" for a game (date + start time, or "Time TBD"). */
+export function gameTime(g, now) {
+  return friendlyDate(gameWhen(g), { time: true, tbd: !!g?.timeTbd, now });
 }
 
 /** "just now", "5 min ago", "2 hr ago" */

@@ -1,7 +1,16 @@
 // Tests for src/utils.js (friendly dates, offseason note) — run with: npm run test:api
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { friendlyDate, timeAgo, seasonNote, daysFrom } from "../src/utils.js";
+import { friendlyDate, timeAgo, seasonNote, daysFrom, gameWhen, gameTime } from "../src/utils.js";
+
+test("games with no start time yet show 'Time TBD' on ESPN's Eastern date", () => {
+  const g = { date: "2027-01-10T05:00Z", timeTbd: true }; // midnight ET placeholder
+  const when = new Date(gameWhen(g));
+  assert.equal(when.getDate(), 10);
+  assert.equal(when.getMonth(), 0);
+  assert.equal(gameTime(g, new Date(2026, 11, 4)), "Sun, Jan 10, 2027 · Time TBD");
+  assert.equal(gameWhen({ date: "2027-01-04T01:20Z" }), "2027-01-04T01:20Z"); // real times untouched
+});
 
 const NOW = new Date(2026, 11, 4, 12, 0); // Fri Dec 4, 2026, noon local time
 const at = (d, h = 19, m = 30) => new Date(2026, 11, d, h, m).toISOString();

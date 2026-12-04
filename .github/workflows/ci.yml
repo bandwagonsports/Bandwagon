@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version: 24 # same as package.json "engines" and the Vercel project
           cache: npm
       - run: npm ci
       - run: npm run lint
@@ -19,3 +19,4 @@ jobs:
       - run: npm run build
         env:
           CI: true
+      - run: npm run check:build # no inline <script> (CSP), sw.js and assets/ present

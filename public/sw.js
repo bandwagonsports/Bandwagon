@@ -6,11 +6,15 @@
  *  - /api/... (scores, recaps, rosters, team lists): network first, saving each good answer.
  *    Offline, the saved answer is returned with an "X-Bandwagon-Offline" header so the app can say
  *    "Offline, showing last saved".
- *  - /static/... (code, fonts; file names change every release): saved copy first, it never changes.
+ *  - /assets/... (code, fonts built by Vite; file names change every release): saved copy first, it never changes.
  *  - Icons and other files: network first, saved copy offline.
  * Only this site's own GET requests are handled. Nothing is sent anywhere else.
+ *
+ * VERSION: bump it whenever the build layout changes. Activating a new version deletes every older
+ * "bw-" cache, so nobody is left with files from the previous build.
+ *   v1: Create React App (/static/)   v2: Vite (/assets/)
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `bw-pages-${VERSION}`;
 const API = `bw-api-${VERSION}`;
 const STATIC = `bw-static-${VERSION}`;
@@ -47,7 +51,7 @@ self.addEventListener("fetch", event => {
 
   if (req.mode === "navigate") event.respondWith(page(req));
   else if (url.pathname.startsWith("/api/")) event.respondWith(api(req));
-  else if (url.pathname.startsWith("/static/")) event.respondWith(staticFile(req));
+  else if (url.pathname.startsWith("/assets/")) event.respondWith(staticFile(req));
   else event.respondWith(networkFirst(req, PAGES));
 });
 

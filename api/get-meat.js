@@ -10,7 +10,7 @@
  * Calls run sequentially to respect the free-tier rate limit.
  */
 import { validTeam, getTeamData } from "./_espn.js";
-import { guard, clientIp, PARAMS } from "./_guard.js";
+import { guard, clientIp, PARAMS, unknownTeam } from "./_guard.js";
 import { checkRecapRate, geminiAllowed, takeGeminiCall, secondsUntilNextDay } from "./_limits.js";
 
 // Exactly these params, in this order: /api/get-meat?teamId=21&sport=NFL
@@ -465,8 +465,9 @@ export default async function handler(req, res) {
   if (!q) return;
   const { teamId, sport } = q;
   if (!process.env.GEMINI_API_KEY) {
-    res.setHeader("Cache-Control", "no-store");
-    return res.status(500).json({ error: "GEMINI_API_KEY not set." });
+    // Say which setting is missing in Vercel's logs only; visitors get the same answer as any other outage
+    console.error("[get-meat] GEMINI_API_KEY is not set for this environment");
+    return unavailable(res);
   }
   // Before any ESPN work: is a Gemini call allowed at all today, for this visitor and the site?
   const gate = await geminiAllowed(ip);
@@ -474,7 +475,7 @@ export default async function handler(req, res) {
   if (gate !== "ok") return unavailable(res); // production without its shared counter: the app shows its fallback
 
   try {
-    if (!(await validTeam(sport, teamId))) return res.status(400).json({ error: "Unknown team." });
+    if (!(await validTeam(sport, teamId))) return unknownTeam(res);
     const d = await getTeamData(sport, teamId);
     const facts = buildFacts(d);
 

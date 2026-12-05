@@ -218,13 +218,16 @@ describe("Gemini failures", () => {
     expect(second.calls.gemini[0].body.generationConfig.temperature).toBeUndefined();
   });
 
-  it("missing GEMINI_API_KEY → 500 before any ESPN or Gemini call", async () => {
+  it("missing GEMINI_API_KEY → the usual 'unavailable' answer (the setting is named only in the logs)", async () => {
     vi.stubEnv("GEMINI_API_KEY", undefined);
     const { calls } = fakeUpstream({ espn: ESPN });
     const res = await call(api.meat, URL_OK);
-    expect(res.statusCode).toBe(500);
+    expect(res.statusCode).toBe(502);
+    expect(res.body).toEqual({ error: "Recap unavailable." });
+    expect(JSON.stringify(res.body)).not.toMatch(/GEMINI|key/i);
     expect(res.headers["cache-control"]).toBe("no-store");
     expect(calls.espn).toEqual([]);
+    expect(console.error.mock.calls.flat().join(" ")).toMatch(/GEMINI_API_KEY is not set/);
   });
 
   it("ESPN down: 502 and Gemini is never asked", async () => {
@@ -365,6 +368,7 @@ describe("invalid params", () => {
     const res = await call(api.meat, "/api/get-meat?teamId=4242&sport=NFL");
     expect(res.statusCode).toBe(400);
     expect(res.body).toEqual({ error: "Unknown team." });
+    expect(res.headers["cache-control"]).toBe("no-store");
     expect(calls.gemini).toEqual([]);
   });
 

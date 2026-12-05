@@ -4,7 +4,7 @@
  * depending on sport. Both are handled; players are grouped by their position.
  */
 import { validTeam, espn, LEAGUES } from "./_espn.js";
-import { guard, withinRate, PARAMS } from "./_guard.js";
+import { guard, withinRate, PARAMS, unknownTeam } from "./_guard.js";
 import { checkRouteRate } from "./_limits.js";
 
 // Familiar positions first, in the order fans think of them. Small related groups are merged
@@ -144,7 +144,7 @@ export default async function handler(req, res) {
   const { teamId, sport: league } = q;
 
   try {
-    if (!(await validTeam(league, teamId))) return res.status(400).json({ error: "Unknown team.", roster: [] });
+    if (!(await validTeam(league, teamId))) return unknownTeam(res, { roster: [] });
     const soccer = !!LEAGUES[league].soccer;
     const sport = soccer ? "SOCCER" : league; // all soccer shares one position order
     // Depth chart is optional: soccer has none, and if it fails players keep ESPN's roster order

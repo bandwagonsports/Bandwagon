@@ -1,4 +1,5 @@
 // Settings → "Clear my data": confirm step, then everything saved on the device is gone.
+import { StrictMode } from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -111,5 +112,24 @@ describe("Clear my data", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(savedState().picks).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
+  });
+});
+
+describe("Focus (rendered in StrictMode, like the real app in src/index.jsx)", () => {
+  it("opening Settings focuses Close, not 'Clear my data'; the confirm step still moves focus", async () => {
+    seedFull();
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    await openSettings(user);
+    expect(screen.getByRole("button", { name: "Close settings" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Clear my data" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Clear my data" })).toHaveFocus();
   });
 });

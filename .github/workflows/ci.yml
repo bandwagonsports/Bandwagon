@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# The checks only read the code. Nothing here can push, change settings or comment on pull requests.
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest

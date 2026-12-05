@@ -129,6 +129,21 @@ export function fakeUpstream({ espn = {}, gemini = [], redis } = {}) {
   return { fetch, calls };
 }
 
+/**
+ * A tiny working Upstash for the `redis` option above: handles INCR, EXPIRE, TTL and GET in a pipeline.
+ * `store` holds the counts, so a test can read or preset them.
+ */
+export function fakeRedis(store = new Map()) {
+  const run = ([cmd, key]) => {
+    if (cmd === "INCR") store.set(key, (store.get(key) || 0) + 1);
+    if (cmd === "INCR" || cmd === "GET") return { result: store.has(key) ? String(store.get(key)) : null };
+    if (cmd === "EXPIRE") return { result: 1 };
+    if (cmd === "TTL") return { result: 600 };
+    return { error: `ERR unknown command ${cmd}` };
+  };
+  return { store, redis: cmds => json(cmds.map(run)) };
+}
+
 /** Enough of Vercel's `res` for the handlers. */
 export function mockRes() {
   return {
@@ -197,6 +212,8 @@ export function baseEnv() {
     "GEMINI_FALLBACK_MODEL",
     "RECAP_RATE_LIMIT",
     "GEMINI_DAILY_LIMIT",
+    "GEMINI_VISITOR_DAILY_LIMIT",
+    "VERCEL_ENV",
   ])
     vi.stubEnv(k, undefined);
   vi.stubEnv("GEMINI_API_KEY", "test-key-not-real");

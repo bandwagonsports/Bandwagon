@@ -102,6 +102,42 @@ describe("errors", () => {
     expect(screen.queryByText(/warming up/)).not.toBeInTheDocument();
   });
 
+  it("daily recap limit: says recaps resume tomorrow (not 'try again in a minute')", async () => {
+    seedSaved();
+    installFakeApi({
+      "get-meat": () =>
+        reply({ error: "Daily recap limit reached. Recaps resume tomorrow.", limit: "daily" }, { status: 429 }),
+    });
+    render(<App />);
+    expect(
+      await screen.findByText("Today's recap limit has been reached. Recaps resume tomorrow."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/warming up/)).not.toBeInTheDocument();
+  });
+
+  it("an ordinary 429 (too many requests) still says 'warming up'", async () => {
+    seedSaved();
+    installFakeApi({
+      "get-meat": () => reply({ error: "Too many requests. Try again in a few minutes." }, { status: 429 }),
+    });
+    render(<App />);
+    expect(await screen.findByText("Recap is warming up. Try again in a minute.")).toBeInTheDocument();
+  });
+
+  it("hitting the daily limit on Refresh keeps the recap already on screen", async () => {
+    seedSaved();
+    const routes = {};
+    installFakeApi(routes);
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText("Eagles won a wild one 39-38 last night.");
+    routes["get-meat"] = () => reply({ error: "Daily recap limit reached.", limit: "daily" }, { status: 429 });
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(screen.getByText(/^Updated/)).toBeInTheDocument());
+    expect(screen.getByText("Eagles won a wild one 39-38 last night.")).toBeInTheDocument();
+    expect(screen.queryByText(/resume tomorrow/)).not.toBeInTheDocument();
+  });
+
   it("one team failing on the overview doesn't hide the others", async () => {
     seedSaved({ groups: ["NFL", "NBA"], picks: [pick("NFL", "21"), pick("NBA", "2")] });
     installFakeApi({

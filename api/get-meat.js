@@ -11,7 +11,7 @@
  */
 import { validTeam, getTeamData } from "./_espn.js";
 import { guard, clientIp, PARAMS } from "./_guard.js";
-import { checkRecapRate, takeGeminiCall, budgetSpent } from "./_limits.js";
+import { checkRecapRate, geminiAllowed, takeGeminiCall, secondsUntilNextDay } from "./_limits.js";
 
 // Exactly these params, in this order: /api/get-meat?teamId=21&sport=NFL
 export const SPEC = [
@@ -19,8 +19,22 @@ export const SPEC = [
   ["sport", PARAMS.league],
 ];
 
-/** Thrown when today's Gemini budget is used up (see api/_limits.js). */
-class BudgetError extends Error {}
+/**
+ * Thrown when a Gemini call isn't allowed (see api/_limits.js). `reason` is "visitor" or "site" (a daily
+ * budget is used up) or "redis" (production without a working shared counter).
+ */
+class BudgetError extends Error {
+  constructor(reason) {
+    super(
+      reason === "redis"
+        ? "Gemini off: shared counter unavailable"
+        : reason === "visitor"
+          ? "Gemini daily limit for this visitor used up"
+          : "Gemini daily budget used up",
+    );
+    this.reason = reason;
+  }
+}
 
 // ── Model settings: change these in Vercel → Settings → Environment Variables, no code edit needed.
 //   GEMINI_MODEL           primary model (default gemini-3.5-flash-lite)
@@ -58,9 +72,10 @@ function generationConfigFor(model, cfg) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function requestModel(model, system, prompt, cfg, schema) {
-  // Every request to Google (retries and fallbacks too) counts against the daily budget
-  if (!(await takeGeminiCall())) throw new BudgetError("Gemini daily budget used up");
+async function requestModel(model, system, prompt, cfg, schema, ip) {
+  // Every request to Google (retries and fallbacks too) counts against the visitor's and the site's daily budgets
+  const gate = await takeGeminiCall(ip);
+  if (gate !== "ok") throw new BudgetError(gate);
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
@@ -133,17 +148,18 @@ async function errorMessage(res) {
 const reroutedWarned = new Set(); // one warning per model per warm server, so the logs aren't flooded
 
 // Asks Gemini for an answer in the given JSON shape and returns it as an object.
-async function callGemini(system, prompt, cfg, schema) {
+// `ip` is the visitor's, for their daily Gemini allowance.
+async function callGemini(system, prompt, cfg, schema, ip) {
   const models = [PRIMARY_MODEL];
   if (FALLBACK_MODEL && FALLBACK_MODEL !== PRIMARY_MODEL) models.push(FALLBACK_MODEL);
 
   const problems = [];
   for (const model of models) {
-    let res = await requestModel(model, system, prompt, cfg, schema);
+    let res = await requestModel(model, system, prompt, cfg, schema, ip);
     if (res.status === 503) {
       // temporarily overloaded: one short retry on the same model
       await sleep(2000);
-      res = await requestModel(model, system, prompt, cfg, schema);
+      res = await requestModel(model, system, prompt, cfg, schema, ip);
     }
     // Rate limited (429), or still overloaded after the retry (503): this model is busy, so try the fallback
     if (res.status === 429 || res.status === 503) {
@@ -400,9 +416,18 @@ const unavailable = res => {
   return res.status(502).json({ error: "Recap unavailable." });
 };
 
+// A daily Gemini budget (this visitor's or the whole site's) is used up. `limit: "daily"` tells the app to say
+// "recaps resume tomorrow" instead of "try again in a minute".
+const dailyLimit = res => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Retry-After", String(secondsUntilNextDay()));
+  return res.status(429).json({ error: "Daily recap limit reached. Recaps resume tomorrow.", limit: "daily" });
+};
+
 export default async function handler(req, res) {
+  const ip = clientIp(req);
   // Per-visitor limit first, so even junk requests count. Recaps the CDN serves from cache never get here.
-  const rate = await checkRecapRate(clientIp(req));
+  const rate = await checkRecapRate(ip);
   if (!rate.ok) {
     res.setHeader("Retry-After", String(rate.retryAfter));
     res.setHeader("Cache-Control", "no-store");
@@ -415,8 +440,10 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
     return res.status(500).json({ error: "GEMINI_API_KEY not set." });
   }
-  // Today's Gemini budget already used up: answer the same way as any recap failure (the app shows its fallback)
-  if (budgetSpent()) return unavailable(res);
+  // Before any ESPN work: is a Gemini call allowed at all today, for this visitor and the site?
+  const gate = await geminiAllowed(ip);
+  if (gate === "visitor" || gate === "site") return dailyLimit(res);
+  if (gate !== "ok") return unavailable(res); // production without its shared counter: the app shows its fallback
 
   try {
     if (!(await validTeam(sport, teamId))) return res.status(400).json({ error: "Unknown team." });
@@ -435,7 +462,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const draft = await callGemini(WRITER_RULES, `Facts:\n${facts.text}`, WRITER, RECAP_SCHEMA);
+    const draft = await callGemini(WRITER_RULES, `Facts:\n${facts.text}`, WRITER, RECAP_SCHEMA, ip);
 
     let missed = cleanText(draft.whatYouMissed);
     let points = cleanPoints(draft.waterCooler).slice(0, 3);
@@ -454,6 +481,7 @@ export default async function handler(req, res) {
         `Facts:\n${facts.text}\n\nRecap lines:\n${lines}`,
         CHECK,
         CHECK_SCHEMA,
+        ip,
       );
       ({ missed, points, hotTakes } = applyFixes(checked, { missed, points, hotTakes }));
     } catch (e) {
@@ -472,6 +500,7 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.error("[get-meat]", err.message);
+    if (err instanceof BudgetError && err.reason !== "redis") return dailyLimit(res);
     return unavailable(res);
   }
 }

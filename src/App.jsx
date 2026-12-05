@@ -27,14 +27,26 @@ const MEAT_OFFLINE = {
   hotTakes: null,
   waterCooler: "You're offline. Talking points will load when you're back online.",
 };
+// The day's Gemini budget is used up (this visitor's or the whole site's): see api/_limits.js
+const MEAT_LIMIT = {
+  whatYouMissed: "Today's recap limit has been reached. Recaps resume tomorrow.",
+  hotTakes: null,
+  waterCooler: "Talking points resume tomorrow too.",
+};
+const standIns = [MEAT_FALLBACK, MEAT_OFFLINE, MEAT_LIMIT];
 
 /**
  * Fetch JSON. When there's no connection the service worker (public/sw.js) answers with the last
  * saved copy and marks it, so this returns { data, offline: true, savedAt } in that case.
+ * A failed answer throws; `err.daily` is true when the server said the day's recap limit is reached.
  */
 async function getJSON(url, fresh) {
   const res = await fetch(url, fresh ? { cache: "no-cache" } : undefined);
-  if (!res.ok) throw new Error("bad status");
+  if (!res.ok) {
+    const err = new Error("bad status");
+    if (res.status === 429) err.daily = (await res.json().catch(() => null))?.limit === "daily";
+    throw err;
+  }
   const data = await res.json();
   const offline = res.headers.get("X-Bandwagon-Offline") === "1";
   const savedAt = offline ? Date.parse(res.headers.get("Date") || "") || null : null;
@@ -158,17 +170,18 @@ export default function Bandwagon() {
       offline = false;
     try {
       ({ data, offline } = await getJSON(`/api/get-meat?teamId=${x.tid}&sport=${x.sp}`, fresh));
-    } catch {
-      data = navigator.onLine === false ? MEAT_OFFLINE : MEAT_FALLBACK;
+    } catch (e) {
+      data = navigator.onLine === false ? MEAT_OFFLINE : e?.daily ? MEAT_LIMIT : MEAT_FALLBACK;
       offline = navigator.onLine === false;
     }
     // Keep a recap already on screen rather than replacing it with a stand-in message
+    const standIn = standIns.includes(data);
     setMeatMap(m => ({
       ...m,
       [x.key]:
-        (data === MEAT_FALLBACK || data === MEAT_OFFLINE) && m[x.key]?.data && !m[x.key].fallback
+        standIn && m[x.key]?.data && !m[x.key].fallback
           ? { ...m[x.key], loading: false }
-          : { data, loading: false, offline, fallback: data === MEAT_FALLBACK || data === MEAT_OFFLINE },
+          : { data, loading: false, offline, fallback: standIn },
     }));
   }, []);
 

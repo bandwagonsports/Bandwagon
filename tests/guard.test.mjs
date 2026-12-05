@@ -5,7 +5,14 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 // No shared Redis in tests: in-memory counters only. Small limits so they're quick to reach.
-for (const k of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN"])
+for (const k of [
+  "UPSTASH_REDIS_REST_URL",
+  "UPSTASH_REDIS_REST_TOKEN",
+  "KV_REST_API_URL",
+  "KV_REST_API_TOKEN",
+  "VERCEL_ENV",
+  "GEMINI_VISITOR_DAILY_LIMIT",
+])
   delete process.env[k];
 
 const espnCalls = [];
@@ -281,15 +288,110 @@ test("Gemini budget: stops after the daily limit, resets the next Pacific day", 
   process.env.GEMINI_DAILY_LIMIT = "2";
   try {
     const day1 = new Date("2026-12-04T20:00:00Z");
-    assert.equal(await limits.takeGeminiCall(day1), true);
-    assert.equal(await limits.takeGeminiCall(day1), true);
-    assert.equal(await limits.takeGeminiCall(day1), false);
+    // Different visitors, so only the site-wide budget is tested here
+    assert.equal(await limits.takeGeminiCall("1.1.1.1", day1), "ok");
+    assert.equal(await limits.takeGeminiCall("2.2.2.2", day1), "ok");
+    assert.equal(await limits.takeGeminiCall("3.3.3.3", day1), "site");
     assert.equal(limits.budgetSpent(day1), true);
+    assert.equal(await limits.geminiAllowed("4.4.4.4", day1), "site");
     const day2 = new Date("2026-12-05T09:00:00Z"); // 1am Pacific, Dec 5
     assert.equal(limits.budgetSpent(day2), false);
-    assert.equal(await limits.takeGeminiCall(day2), true);
+    assert.equal(await limits.takeGeminiCall("3.3.3.3", day2), "ok");
   } finally {
     delete process.env.GEMINI_DAILY_LIMIT;
+  }
+});
+
+test("per-visitor daily Gemini cap: default 20, others unaffected, the site budget isn't used past the cap", async () => {
+  const day = new Date("2026-12-04T20:00:00Z");
+  assert.equal(limits.geminiVisitorLimit(), 20);
+  for (let i = 0; i < 20; i++) assert.equal(await limits.takeGeminiCall("1.2.3.4", day), "ok", `call ${i + 1}`);
+  assert.equal(await limits.geminiAllowed("1.2.3.4", day), "visitor");
+  assert.equal(await limits.takeGeminiCall("1.2.3.4", day), "visitor");
+  assert.equal(await limits.geminiAllowed("5.6.7.8", day), "ok");
+
+  // The site budget saw only the 20 allowed calls: 21 more from others fill a 41-call budget exactly
+  process.env.GEMINI_DAILY_LIMIT = "41";
+  try {
+    for (let i = 0; i < 21; i++) assert.equal(await limits.takeGeminiCall(`9.9.9.${i}`, day), "ok");
+    assert.equal(await limits.takeGeminiCall("9.9.8.1", day), "site");
+  } finally {
+    delete process.env.GEMINI_DAILY_LIMIT;
+  }
+  // Next Pacific day: allowed again
+  limits.resetBudget();
+  assert.equal(await limits.geminiAllowed("1.2.3.4", new Date("2026-12-05T09:00:00Z")), "ok");
+});
+
+test("GEMINI_VISITOR_DAILY_LIMIT setting changes the cap", async () => {
+  process.env.GEMINI_VISITOR_DAILY_LIMIT = "2";
+  try {
+    assert.equal(await limits.takeGeminiCall("1.2.3.4"), "ok");
+    assert.equal(await limits.takeGeminiCall("1.2.3.4"), "ok");
+    assert.equal(await limits.takeGeminiCall("1.2.3.4"), "visitor");
+  } finally {
+    delete process.env.GEMINI_VISITOR_DAILY_LIMIT;
+  }
+});
+
+test("visitorId: IPv4 as is, IPv6 grouped by /64", () => {
+  const id = limits.visitorId;
+  assert.equal(id("1.2.3.4"), "1.2.3.4");
+  assert.equal(id(""), "unknown");
+  assert.equal(id("unknown"), "unknown");
+  const net = "2001:db8:1:2::/64";
+  for (const ip of [
+    "2001:db8:1:2::1",
+    "2001:db8:1:2:aaaa:bbbb:cccc:dddd",
+    "2001:0DB8:0001:0002:0000:0000:0000:0001",
+    "2001:db8:1:2:ffff::",
+    "2001:db8:1:2::1%eth0",
+    "2001:db8:1:2::5.6.7.8",
+  ])
+    assert.equal(id(ip), net, ip);
+  assert.equal(id("2001:db8:1:3::1"), "2001:db8:1:3::/64");
+  assert.equal(id("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(id("::1"), "0:0:0:0::/64");
+  assert.equal(id("::ffff:1.2.3.4"), "1.2.3.4");
+  assert.equal(id("0:0:0:0:0:ffff:1.2.3.4"), "1.2.3.4");
+  assert.equal(id("1:2:3:4:5:6:7:8:9"), "1:2:3:4:5:6:7:8:9"); // not an address: counted as written
+});
+
+test("IPv6: addresses in one /64 share a rate limit and a daily cap", async () => {
+  process.env.RECAP_RATE_LIMIT = "1";
+  process.env.GEMINI_VISITOR_DAILY_LIMIT = "1";
+  try {
+    const v6 = ip => ({ headers: { "x-real-ip": ip } });
+    assert.equal((await call(meat, "/api/get-meat?junk=1", v6("2001:db8:1:2::1"))).statusCode, 400);
+    assert.equal((await call(meat, "/api/get-meat?junk=1", v6("2001:db8:1:2::99"))).statusCode, 429);
+    assert.equal((await call(meat, "/api/get-meat?junk=1", v6("2001:db8:1:3::1"))).statusCode, 400);
+
+    assert.equal(await limits.takeGeminiCall("2001:db8:5:6::a"), "ok");
+    assert.equal(await limits.takeGeminiCall("2001:db8:5:6::b"), "visitor");
+    assert.equal(await limits.takeGeminiCall("2001:db8:5:7::a"), "ok");
+  } finally {
+    delete process.env.RECAP_RATE_LIMIT;
+    delete process.env.GEMINI_VISITOR_DAILY_LIMIT;
+  }
+});
+
+test("production without Redis: no Gemini call, one loud log; previews keep working", async t => {
+  const logged = [];
+  t.mock.method(console, "error", (...a) => logged.push(a.join(" ")));
+  t.mock.method(console, "warn", () => {});
+  process.env.VERCEL_ENV = "production";
+  try {
+    assert.equal(await limits.geminiAllowed("1.2.3.4"), "redis");
+    assert.equal(await limits.takeGeminiCall("1.2.3.4"), "redis");
+    assert.equal(await limits.geminiAllowed("5.6.7.8"), "redis");
+    assert.equal(logged.length, 1);
+    assert.match(logged[0], /REDIS UNAVAILABLE IN PRODUCTION/);
+
+    process.env.VERCEL_ENV = "preview";
+    assert.equal(await limits.geminiAllowed("1.2.3.4"), "ok");
+    assert.equal(await limits.takeGeminiCall("1.2.3.4"), "ok");
+  } finally {
+    delete process.env.VERCEL_ENV;
   }
 });
 
@@ -298,19 +400,26 @@ test("budget day follows Pacific time", () => {
   assert.equal(limits.budgetDay(new Date("2026-12-05T08:01:00Z")), "2026-12-05");
 });
 
-test("get-meat: budget used up → the usual 'Recap unavailable' answer, no ESPN or Gemini calls", async () => {
+test("seconds until the next budget day (midnight Pacific)", () => {
+  assert.equal(limits.secondsUntilNextDay(new Date("2026-12-05T07:00:00Z")), 3600); // 11pm Pacific
+  assert.equal(limits.secondsUntilNextDay(new Date("2026-12-05T08:00:00Z")), 86400); // midnight exactly
+  assert.equal(limits.secondsUntilNextDay(new Date("2026-12-05T07:59:30Z")), 60); // at least a minute
+});
+
+test("get-meat: budget used up → 429 'recaps resume tomorrow', no ESPN or Gemini calls", async () => {
   process.env.GEMINI_DAILY_LIMIT = "1";
   const hadKey = "GEMINI_API_KEY" in process.env,
     oldKey = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = "test-not-real";
   try {
-    await limits.takeGeminiCall();
-    await limits.takeGeminiCall(); // over the limit now
+    await limits.takeGeminiCall("8.8.8.8");
+    await limits.takeGeminiCall("8.8.4.4"); // over the limit now
     espnCalls.length = 0;
     const res = await call(meat, "/api/get-meat?teamId=21&sport=NFL");
-    assert.equal(res.statusCode, 502);
-    assert.deepEqual(res.body, { error: "Recap unavailable." });
+    assert.equal(res.statusCode, 429);
+    assert.deepEqual(res.body, { error: "Daily recap limit reached. Recaps resume tomorrow.", limit: "daily" });
     assert.equal(res.headers["cache-control"], "no-store");
+    assert.ok(Number(res.headers["retry-after"]) >= 60);
     assert.equal(espnCalls.length, 0);
   } finally {
     delete process.env.GEMINI_DAILY_LIMIT;

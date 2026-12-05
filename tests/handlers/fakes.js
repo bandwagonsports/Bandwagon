@@ -89,7 +89,8 @@ export const geminiAnswer = (body, model = "gemini-3.5-flash-lite") =>
 /**
  * Installs a fake fetch.
  *  espn:   { "football/nfl/teams?limit=1000": body | Response | () => Response, ... } (path after /sports/)
- *  gemini: array of answers handed out in order (writer first, then fact checker), or a function (model, body) → Response
+ *  gemini: array of answers handed out in order (writer first, then fact checker), or a function
+ *          (model, body, init) → Response (init.signal is the request's abort signal)
  *  redis:  function (commands) → Response, for the Upstash pipeline
  * Anything not listed answers 404. Returns { fetch, calls } where calls lists every URL asked for.
  */
@@ -110,13 +111,13 @@ export function fakeUpstream({ espn = {}, gemini = [], redis } = {}) {
     const m = u.match(GEMINI);
     if (m) {
       const body = JSON.parse(init.body);
-      calls.gemini.push({ model: m[1], body, headers: init.headers });
+      calls.gemini.push({ model: m[1], body, headers: init.headers, signal: init.signal });
       if (queue) {
         const next = queue.shift();
         if (!next) throw new Error("test gave Gemini no more answers");
         return typeof next === "function" ? next() : next;
       }
-      return gemini(m[1], body);
+      return gemini(m[1], body, init);
     }
     if (u.endsWith("/pipeline") && redis) {
       const cmds = JSON.parse(init.body);
@@ -127,6 +128,21 @@ export function fakeUpstream({ espn = {}, gemini = [], redis } = {}) {
   });
   vi.stubGlobal("fetch", fetch);
   return { fetch, calls };
+}
+
+/**
+ * A tiny working Upstash for the `redis` option above: handles INCR, EXPIRE, TTL and GET in a pipeline.
+ * `store` holds the counts, so a test can read or preset them.
+ */
+export function fakeRedis(store = new Map()) {
+  const run = ([cmd, key]) => {
+    if (cmd === "INCR") store.set(key, (store.get(key) || 0) + 1);
+    if (cmd === "INCR" || cmd === "GET") return { result: store.has(key) ? String(store.get(key)) : null };
+    if (cmd === "EXPIRE") return { result: 1 };
+    if (cmd === "TTL") return { result: 600 };
+    return { error: `ERR unknown command ${cmd}` };
+  };
+  return { store, redis: cmds => json(cmds.map(run)) };
 }
 
 /** Enough of Vercel's `res` for the handlers. */
@@ -197,6 +213,8 @@ export function baseEnv() {
     "GEMINI_FALLBACK_MODEL",
     "RECAP_RATE_LIMIT",
     "GEMINI_DAILY_LIMIT",
+    "GEMINI_VISITOR_DAILY_LIMIT",
+    "VERCEL_ENV",
   ])
     vi.stubEnv(k, undefined);
   vi.stubEnv("GEMINI_API_KEY", "test-key-not-real");

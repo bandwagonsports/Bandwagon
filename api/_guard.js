@@ -93,6 +93,20 @@ export function guard(req, res, spec, extra = {}) {
   return q.params;
 }
 
+/**
+ * Runs a per-visitor rate limit (`check(ip)` → { ok, retryAfter }, from api/_limits.js) before anything else,
+ * so even junk requests count. Over the limit: sends the 429 itself and returns false.
+ * `extra` is merged into the body (e.g. { roster: [] }) so the answer keeps the shape the app expects.
+ */
+export async function withinRate(req, res, check, extra = {}) {
+  const rate = await check(clientIp(req));
+  if (rate.ok) return true;
+  res.setHeader("Retry-After", String(rate.retryAfter));
+  res.setHeader("Cache-Control", "no-store");
+  res.status(429).json({ error: "Too many requests. Try again in a few minutes.", ...extra });
+  return false;
+}
+
 /** The caller's IP. On Vercel these headers are set by Vercel itself, not the visitor. */
 export function clientIp(req) {
   const h = req.headers || {};

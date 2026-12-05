@@ -3,7 +3,8 @@
  * Cached 5 minutes on success (ESPN is free, so a refresh can pick up new results); failures are never cached.
  */
 import { validTeam, getTeamData } from "./_espn.js";
-import { guard, PARAMS } from "./_guard.js";
+import { guard, withinRate, PARAMS } from "./_guard.js";
+import { checkRouteRate } from "./_limits.js";
 
 // Exactly these params, in this order: /api/scores?teamId=21&sport=NFL
 export const SPEC = [
@@ -12,6 +13,7 @@ export const SPEC = [
 ];
 
 export default async function handler(req, res) {
+  if (!(await withinRate(req, res, ip => checkRouteRate("scores", ip)))) return;
   const q = guard(req, res, SPEC);
   if (!q) return;
   const { teamId, sport } = q;

@@ -37,6 +37,8 @@ test("hot take and talking points text", () => {
 test("placeholder messages are not shareable", () => {
   assert.equal(isShareable("No recent games to recap yet."), false);
   assert.equal(isShareable("Recap is warming up. Try again in a minute."), false);
+  assert.equal(isShareable("Today's recap limit has been reached. Recaps resume tomorrow."), false);
+  assert.equal(isShareable("Talking points resume tomorrow too."), false);
   assert.equal(isShareable(""), false);
   assert.equal(isShareable("Real recap."), true);
 });

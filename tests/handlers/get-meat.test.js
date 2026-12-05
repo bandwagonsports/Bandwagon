@@ -1,6 +1,6 @@
 // @vitest-environment node
 // /api/get-meat end to end: fake ESPN + fake Gemini (+ fake Upstash for the shared rate limit).
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   fakeUpstream,
   json,
@@ -14,6 +14,7 @@ import {
   loadApi,
   quietConsole,
   baseEnv,
+  fakeRedis,
 } from "./fakes.js";
 
 const URL_OK = "/api/get-meat?teamId=21&sport=NFL";
@@ -23,6 +24,8 @@ const ESPN = {
   "football/nfl/teams/21": { team: { displayName: "Philadelphia Eagles" } },
 };
 const gErr = (status, message) => json({ error: { code: status, message } }, status);
+// The right answer for whichever job Gemini was given: the fact checker's schema has a "verdict"
+const answerFor = body => (body.generationConfig.responseSchema.properties.verdict ? PASS : RECAP);
 
 let api, errors;
 beforeEach(async () => {
@@ -232,6 +235,116 @@ describe("Gemini failures", () => {
   });
 });
 
+describe("time limits (15 s per Gemini request, 45 s per recap)", () => {
+  const aborted = () => new DOMException("This operation was aborted", "AbortError");
+  // Never answers; gives up only when the request is cut off
+  const hang = (model, body, init) =>
+    new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(aborted())));
+  // Answers with `make()` after `ms`, unless cut off first
+  const after = (ms, make) => (model, body, init) =>
+    new Promise((resolve, reject) => {
+      const t = setTimeout(() => resolve(make(model, body)), ms);
+      init.signal.addEventListener("abort", () => {
+        clearTimeout(t);
+        reject(aborted());
+      });
+    });
+  // Starts answering at once, then never finishes sending the body
+  const stall = (model, body, init) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"candidates":'));
+          init.signal.addEventListener("abort", () => c.error(aborted()));
+        },
+      }),
+      { status: 200 },
+    );
+
+  /** Runs the handler on a fake clock, 100 ms at a time; returns the answer and how long it took. */
+  async function timed(url = URL_OK) {
+    const start = Date.now();
+    let done = false;
+    const p = call(api.meat, url).finally(() => (done = true));
+    for (let t = 0; t < 120_000 && !done; t += 100) await vi.advanceTimersByTimeAsync(100);
+    return { res: await p, ms: Date.now() - start };
+  }
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("a Gemini request that never answers is cut off after 15 s, then the fallback gets its 15 s", async () => {
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: hang });
+    const { res, ms } = await timed();
+    expect(res.statusCode).toBe(502);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(calls.gemini.map(c => c.model)).toEqual(["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]);
+    expect(calls.gemini.every(c => c.signal.aborted)).toBe(true);
+    expect(ms).toBeGreaterThanOrEqual(30_000);
+    expect(ms).toBeLessThan(31_000);
+    expect(errors.join("\n")).toMatch(/fallback|timeout/);
+  });
+
+  it("an answer that starts but never finishes is cut off too, and the fallback writes the recap", async () => {
+    const { calls } = fakeUpstream({
+      espn: ESPN,
+      gemini: (model, body, init) =>
+        model === "gemini-3.5-flash-lite" ? stall(model, body, init) : geminiAnswer(answerFor(body), model),
+    });
+    const { res, ms } = await timed();
+    expect(res.statusCode).toBe(200);
+    expect(res.body.whatYouMissed).toBe(RECAP.whatYouMissed);
+    expect(calls.gemini[0].signal.aborted).toBe(true);
+    expect(ms).toBeGreaterThanOrEqual(15_000);
+    expect(ms).toBeLessThan(45_000);
+  });
+
+  it("a fact checker that never answers: the unchecked recap is served", async () => {
+    let n = 0;
+    fakeUpstream({
+      espn: ESPN,
+      gemini: (model, body, init) => (n++ === 0 ? geminiAnswer(RECAP) : hang(model, body, init)),
+    });
+    const { res } = await timed();
+    expect(res.statusCode).toBe(200);
+    expect(res.body.whatYouMissed).toBe(RECAP.whatYouMissed);
+    expect(errors.join("\n")).toMatch(/fact check skipped/);
+  });
+
+  it("slow 'overloaded' answers, retries and pauses all fit inside the 45 s deadline", async () => {
+    // Each answer takes 14 s and says 503. Without the deadline: 4 requests + 2 pauses = 60 s for the writer alone.
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: after(14_000, () => gErr(503, "Overloaded")) });
+    const { res, ms } = await timed();
+    expect(res.statusCode).toBe(502);
+    expect(ms).toBeLessThanOrEqual(45_000);
+    // primary, its retry after a pause, then the fallback (no time left for its retry)
+    expect(calls.gemini.map(c => c.model)).toEqual([
+      "gemini-3.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-2.5-flash-lite",
+    ]);
+  });
+
+  it("no Gemini call is started (or counted) without enough time left", async () => {
+    // The writer finishes at 41 s (primary 503 at 14 s, pause, 503 again at 30 s, fallback answers at 41 s),
+    // leaving 4 s: too little for the fact checker, which is skipped without a call
+    const { calls } = fakeUpstream({
+      espn: ESPN,
+      gemini: (model, body, init) =>
+        model === "gemini-3.5-flash-lite"
+          ? after(14_000, () => gErr(503, "Overloaded"))(model, body, init)
+          : after(11_000, () => geminiAnswer(RECAP, model))(model, body, init),
+    });
+    const { res, ms } = await timed();
+    expect(res.statusCode).toBe(200);
+    expect(res.body.whatYouMissed).toBe(RECAP.whatYouMissed);
+    expect(ms).toBeGreaterThanOrEqual(41_000);
+    expect(ms).toBeLessThanOrEqual(45_000);
+    expect(calls.gemini).toHaveLength(3);
+    expect(errors.join("\n")).toMatch(/fact check skipped: out of time/);
+  });
+});
+
 describe("invalid params", () => {
   it.each([
     "/api/get-meat?teamId=21&sport=NFL&nocache=1",
@@ -306,9 +419,9 @@ describe("rate limit", () => {
     expect(res.statusCode).toBe(429);
     expect(res.headers["retry-after"]).toBe("250");
     expect(calls.redis[0]).toEqual([
-      ["INCR", "rl:meat:1.2.3.4"],
-      ["EXPIRE", "rl:meat:1.2.3.4", "600", "NX"],
-      ["TTL", "rl:meat:1.2.3.4"],
+      ["INCR", "local:rl:meat:1.2.3.4"],
+      ["EXPIRE", "local:rl:meat:1.2.3.4", "600", "NX"],
+      ["TTL", "local:rl:meat:1.2.3.4"],
     ]);
   });
 
@@ -319,13 +432,13 @@ describe("rate limit", () => {
     fakeUpstream({
       espn: ESPN,
       gemini: () => geminiAnswer(RECAP),
-      redis: cmds => (cmds[0][1].startsWith("rl:") ? json({ nonsense: true }) : json({}, 500)),
+      redis: cmds => (cmds[0][1].startsWith("local:rl:") ? json({ nonsense: true }) : json({}, 500)),
     });
     expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
     expect((await call(api.meat, URL_OK)).statusCode).toBe(429);
   });
 
-  it("daily Gemini budget: once used up, recaps fail fast without touching ESPN", async () => {
+  it("daily Gemini budget: once used up, recaps fail fast with 'resume tomorrow', without touching ESPN", async () => {
     vi.stubEnv("GEMINI_DAILY_LIMIT", "1");
     const { calls } = fakeUpstream({ espn: ESPN, gemini: () => geminiAnswer(RECAP) });
     // First recap: the writer uses the only call; the fact check is skipped for budget
@@ -335,10 +448,163 @@ describe("rate limit", () => {
     expect(errors.join("\n")).toMatch(/fact check skipped: Gemini daily budget used up/);
 
     calls.espn.length = 0;
-    const second = await call(api.meat, URL_OK);
-    expect(second.statusCode).toBe(502);
-    expect(second.body).toEqual({ error: "Recap unavailable." });
+    const second = await call(api.meat, URL_OK, { ip: "9.9.9.9" }); // anyone: the whole site's budget is gone
+    expect(second.statusCode).toBe(429);
+    expect(second.body).toEqual({ error: "Daily recap limit reached. Recaps resume tomorrow.", limit: "daily" });
+    expect(second.headers["cache-control"]).toBe("no-store");
     expect(calls.espn).toEqual([]);
     expect(calls.gemini).toHaveLength(1);
+  });
+});
+
+describe("per-visitor daily Gemini cap", () => {
+  it("one visitor's recaps stop at the cap with 'resume tomorrow'; other visitors carry on", async () => {
+    vi.stubEnv("GEMINI_VISITOR_DAILY_LIMIT", "4"); // two recaps
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: (model, body) => geminiAnswer(answerFor(body)) });
+    expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
+    expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
+    expect(calls.gemini).toHaveLength(4);
+    calls.espn.length = 0;
+
+    const blocked = await call(api.meat, URL_OK);
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.body).toEqual({ error: "Daily recap limit reached. Recaps resume tomorrow.", limit: "daily" });
+    expect(blocked.headers["cache-control"]).toBe("no-store");
+    const retry = Number(blocked.headers["retry-after"]);
+    expect(retry).toBeGreaterThanOrEqual(60);
+    expect(retry).toBeLessThanOrEqual(86400);
+    expect(calls.espn).toEqual([]); // stopped before any ESPN work
+    expect(calls.gemini).toHaveLength(4);
+
+    expect((await call(api.meat, URL_OK, { ip: "9.9.9.9" })).statusCode).toBe(200);
+  });
+
+  it("an IPv6 visitor can't get round it by changing address within their /64", async () => {
+    vi.stubEnv("GEMINI_VISITOR_DAILY_LIMIT", "2");
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: (model, body) => geminiAnswer(answerFor(body)) });
+    expect((await call(api.meat, URL_OK, { ip: "2001:db8:1:2::1" })).statusCode).toBe(200);
+    expect((await call(api.meat, URL_OK, { ip: "2001:db8:1:2::2" })).statusCode).toBe(429);
+    expect((await call(api.meat, URL_OK, { ip: "2001:db8:1:2:abcd::9" })).statusCode).toBe(429);
+    expect((await call(api.meat, URL_OK, { ip: "2001:db8:1:3::1" })).statusCode).toBe(200);
+    expect(calls.gemini).toHaveLength(4);
+  });
+
+  it("hitting the cap halfway through a recap still serves the writer's text, unchecked", async () => {
+    vi.stubEnv("GEMINI_VISITOR_DAILY_LIMIT", "1");
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: () => geminiAnswer(RECAP) });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(200);
+    expect(calls.gemini).toHaveLength(1);
+    expect(errors.join("\n")).toMatch(/fact check skipped: Gemini daily limit for this visitor used up/);
+  });
+
+  it("cap reached during the writer → 429 'resume tomorrow', not cached", async () => {
+    // The visitor passes the up-front check with 1 call left; the primary model is rate limited, so the
+    // writer needs a second call (the fallback model), which is over the cap
+    vi.stubEnv("GEMINI_VISITOR_DAILY_LIMIT", "1");
+    const { calls } = fakeUpstream({
+      espn: ESPN,
+      gemini: model => (model === "gemini-3.5-flash-lite" ? gErr(429, "Quota exceeded") : geminiAnswer(RECAP, model)),
+    });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(429);
+    expect(res.body.limit).toBe("daily");
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(calls.gemini.map(c => c.model)).toEqual(["gemini-3.5-flash-lite"]);
+  });
+
+  it("counts in the shared Upstash store under a per-day, per-visitor key", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://fake-redis.example");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fake-token");
+    const { store, redis } = fakeRedis();
+    fakeUpstream({ espn: ESPN, gemini: (model, body) => geminiAnswer(answerFor(body)), redis });
+    expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
+    const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+    expect(store.get(`local:gemini:ip:${day}:1.2.3.4`)).toBe(2);
+    expect(store.get(`local:gemini:${day}`)).toBe(2);
+
+    // Another server already counted 20 calls for this visitor today: blocked here too
+    store.set(`local:gemini:ip:${day}:5.5.5.5`, 20);
+    expect((await call(api.meat, URL_OK, { ip: "5.5.5.5" })).statusCode).toBe(429);
+  });
+
+  it("previews and production keep separate counts in the one shared database", async () => {
+    vi.stubEnv("KV_REST_API_URL", "https://fake-redis.example");
+    vi.stubEnv("KV_REST_API_TOKEN", "fake-token");
+    vi.stubEnv("GEMINI_VISITOR_DAILY_LIMIT", "2");
+    const { store, redis } = fakeRedis();
+    fakeUpstream({ espn: ESPN, gemini: (model, body) => geminiAnswer(answerFor(body)), redis });
+    const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
+    // A preview uses up this visitor's allowance...
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
+    expect((await call(api.meat, URL_OK)).statusCode).toBe(429);
+    // ...which leaves production's untouched
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
+
+    expect(store.get(`preview:gemini:ip:${day}:1.2.3.4`)).toBe(2);
+    expect(store.get(`production:gemini:ip:${day}:1.2.3.4`)).toBe(2);
+    expect(store.get(`production:gemini:${day}`)).toBe(2);
+    expect(store.get(`preview:rl:meat:1.2.3.4`)).toBe(2);
+    expect(store.get(`production:rl:meat:1.2.3.4`)).toBe(1);
+    expect([...store.keys()].every(k => /^(preview|production):/.test(k))).toBe(true);
+  });
+});
+
+describe("production needs the shared counter", () => {
+  it("no Redis set up → the usual 'Recap unavailable', no ESPN or Gemini call, one loud log", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: () => geminiAnswer(RECAP) });
+    for (const ip of ["1.2.3.4", "5.6.7.8"]) {
+      const res = await call(api.meat, URL_OK, { ip });
+      expect(res.statusCode).toBe(502);
+      expect(res.body).toEqual({ error: "Recap unavailable." });
+      expect(res.headers["cache-control"]).toBe("no-store");
+    }
+    expect(calls.espn).toEqual([]);
+    expect(calls.gemini).toEqual([]);
+    expect(errors.filter(e => /REDIS UNAVAILABLE IN PRODUCTION/.test(e))).toHaveLength(1);
+  });
+
+  it("Redis set up but failing → no Gemini call", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("KV_REST_API_URL", "https://fake-redis.example");
+    vi.stubEnv("KV_REST_API_TOKEN", "fake-token");
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: () => geminiAnswer(RECAP), redis: () => json({}, 500) });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(502);
+    expect(calls.gemini).toEqual([]);
+    expect(errors.join("\n")).toMatch(/REDIS UNAVAILABLE IN PRODUCTION \(status 500\)/);
+  });
+
+  it("Redis failing only once the recap has started → still no Gemini call", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("KV_REST_API_URL", "https://fake-redis.example");
+    vi.stubEnv("KV_REST_API_TOKEN", "fake-token");
+    const good = fakeRedis();
+    // The rate limit and the up-front check work; counting the Gemini call fails
+    const redis = cmds =>
+      cmds[0][0] === "INCR" && cmds[0][1].startsWith("production:gemini:") ? json({}, 500) : good.redis(cmds);
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: () => geminiAnswer(RECAP), redis });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(502);
+    expect(calls.gemini).toEqual([]);
+  });
+
+  it("Redis working (Vercel's KV_ names) → recaps work in production", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("KV_REST_API_URL", "https://fake-redis.example");
+    vi.stubEnv("KV_REST_API_TOKEN", "fake-token");
+    const { redis } = fakeRedis();
+    fakeUpstream({ espn: ESPN, gemini: (model, body) => geminiAnswer(answerFor(body)), redis });
+    expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
+  });
+
+  it("previews without Redis keep working on in-memory counts", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    fakeUpstream({ espn: ESPN, gemini: (model, body) => geminiAnswer(answerFor(body)) });
+    expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
   });
 });

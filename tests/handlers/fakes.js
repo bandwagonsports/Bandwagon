@@ -89,7 +89,8 @@ export const geminiAnswer = (body, model = "gemini-3.5-flash-lite") =>
 /**
  * Installs a fake fetch.
  *  espn:   { "football/nfl/teams?limit=1000": body | Response | () => Response, ... } (path after /sports/)
- *  gemini: array of answers handed out in order (writer first, then fact checker), or a function (model, body) → Response
+ *  gemini: array of answers handed out in order (writer first, then fact checker), or a function
+ *          (model, body, init) → Response (init.signal is the request's abort signal)
  *  redis:  function (commands) → Response, for the Upstash pipeline
  * Anything not listed answers 404. Returns { fetch, calls } where calls lists every URL asked for.
  */
@@ -110,13 +111,13 @@ export function fakeUpstream({ espn = {}, gemini = [], redis } = {}) {
     const m = u.match(GEMINI);
     if (m) {
       const body = JSON.parse(init.body);
-      calls.gemini.push({ model: m[1], body, headers: init.headers });
+      calls.gemini.push({ model: m[1], body, headers: init.headers, signal: init.signal });
       if (queue) {
         const next = queue.shift();
         if (!next) throw new Error("test gave Gemini no more answers");
         return typeof next === "function" ? next() : next;
       }
-      return gemini(m[1], body);
+      return gemini(m[1], body, init);
     }
     if (u.endsWith("/pipeline") && redis) {
       const cmds = JSON.parse(init.body);

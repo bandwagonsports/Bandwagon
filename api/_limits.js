@@ -27,6 +27,9 @@ const redisUrl = () => env("UPSTASH_REDIS_REST_URL") || env("KV_REST_API_URL");
 const redisToken = () => env("UPSTASH_REDIS_REST_TOKEN") || env("KV_REST_API_TOKEN");
 const redisReady = () => !!(redisUrl() && redisToken());
 const isProduction = () => env("VERCEL_ENV") === "production";
+// Every counter's name starts with the environment ("production:", "preview:", "development:", or "local:"
+// off Vercel), so previews sharing the one free Redis database never use up or reset production's counts.
+const named = key => `${env("VERCEL_ENV") || "local"}:${key}`;
 const positive = (v, fallback) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : fallback);
 
 export const recapRateLimit = () => positive(env("RECAP_RATE_LIMIT"), 30);
@@ -165,9 +168,25 @@ async function count(key, windowSec) {
  * Per-visitor limit for recap requests. Returns { ok, retryAfter } (seconds).
  * Only requests that reach the server count: recaps the CDN already has cached don't.
  */
-export async function checkRecapRate(ip) {
-  const { count: n, reset } = await count(`rl:meat:${visitorId(ip)}`, RATE_WINDOW_SEC);
-  const ok = n <= recapRateLimit();
+export function checkRecapRate(ip) {
+  return checkRate("meat", ip, recapRateLimit());
+}
+
+/**
+ * Looser per-visitor limits for the free ESPN routes: requests per 10 minutes that reach the server
+ * (answers the CDN serves from cache don't count). Far more than the app itself ever asks for:
+ * scores are cached 5 minutes and Refresh waits 30 s between taps; rosters are cached a day; team lists too.
+ */
+export const ROUTE_LIMITS = { scores: 120, roster: 60, teams: 60 };
+
+/** Per-visitor limit for one of the ESPN routes (a key of ROUTE_LIMITS). Returns { ok, retryAfter }. */
+export function checkRouteRate(route, ip) {
+  return checkRate(route, ip, ROUTE_LIMITS[route]);
+}
+
+async function checkRate(route, ip, limit) {
+  const { count: n, reset } = await count(named(`rl:${route}:${visitorId(ip)}`), RATE_WINDOW_SEC);
+  const ok = n <= limit;
   return { ok, retryAfter: ok ? 0 : Math.max(1, Math.ceil((reset - Date.now()) / 1000)) };
 }
 
@@ -186,8 +205,8 @@ export function secondsUntilNextDay(now = new Date()) {
   return Math.max(60, 86400 - (h * 3600 + m * 60 + s));
 }
 
-const siteKey = day => `gemini:${day}`;
-const visitorKey = (day, ip) => `gemini:ip:${day}:${visitorId(ip)}`;
+const siteKey = day => named(`gemini:${day}`);
+const visitorKey = (day, ip) => named(`gemini:ip:${day}:${visitorId(ip)}`);
 
 let spentDay = null; // set once today's site budget is known to be used up, to skip ESPN work too
 

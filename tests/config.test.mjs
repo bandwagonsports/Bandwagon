@@ -30,6 +30,30 @@ test("service worker is always re-checked; Vite's hashed /assets/ files are cach
   assert.match(header("/assets/(.*)", "Cache-Control"), /immutable/);
 });
 
+test("recaps: Vercel allows more time than the recap's own deadline, with room to spare", async () => {
+  const { RECAP_DEADLINE_MS, GEMINI_TIMEOUT_MS } = await import("../api/get-meat.js");
+  const maxDuration = vercel.functions?.["api/get-meat.js"]?.maxDuration;
+  assert.equal(GEMINI_TIMEOUT_MS, 15_000);
+  assert.ok(Number.isInteger(maxDuration) && maxDuration <= 60, "60 s or less works on every Vercel plan");
+  assert.ok(RECAP_DEADLINE_MS + 10_000 <= maxDuration * 1000, "at least 10 s spare after the recap deadline");
+  // Before Gemini: two Redis checks (1 s each) and two ESPN steps (8 s each) must leave time for one full request
+  assert.ok(2 * 1_000 + 2 * 8_000 + GEMINI_TIMEOUT_MS <= RECAP_DEADLINE_MS);
+});
+
+test("rewrites: only the app's own pages go to index.html; /api/ and /assets/ are never rewritten", () => {
+  // Vercel finds the api/ functions and built files before applying rewrites. So the only rewrite needed is
+  // "everything else is the app", and it must never catch /api/ (a mistyped API address must stay a plain 404,
+  // not turn into the app's HTML) or /assets/ (a missing file must 404, not be cached as HTML).
+  assert.deepEqual(vercel.rewrites, [{ source: "/((?!api/|assets/).*)", destination: "/" }]);
+  const spa = new RegExp(`^${vercel.rewrites[0].source}$`);
+  for (const path of ["/api/scores", "/api/nope", "/api/", "/api/scores/x", "/assets/index-abc.js", "/assets/x.css"])
+    assert.equal(spa.test(path), false, path);
+  for (const path of ["/", "/settings", "/teams/nfl", "/api", "/apix", "/assetsy"])
+    assert.equal(spa.test(path), true, path);
+  for (const r of vercel.rewrites)
+    assert.notEqual(r.destination, r.source.replace("(.*)", "$1"), "no do-nothing rewrites");
+});
+
 test("Node version matches the Vercel project (24.x)", () => {
   assert.equal(pkg.engines.node, "24.x");
 });

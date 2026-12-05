@@ -411,8 +411,12 @@ test("fix 5: vercel.json doesn't answer missing /assets/ files with the home pag
     assert.ok(toApp.test(p), `${p} still opens the app`);
   for (const p of ["/assets/index-OLD.js", "/assets/font.woff2", "/api/scores", "/api/nope"])
     assert.ok(!toApp.test(p), `${p} is not answered with the app`);
-  // /api/ is still sent to the API functions first, as before
-  assert.deepEqual(vercel.rewrites[0], { source: "/api/(.*)", destination: "/api/$1" });
+  // /api/ goes straight to the API functions: Vercel finds them before applying rewrites, and no rewrite
+  // touches /api/ (the old "/api/(.*)" → "/api/$1" rule did nothing and was removed)
+  assert.equal(
+    vercel.rewrites.some(r => new RegExp(`^${r.source}$`).test("/api/scores")),
+    false,
+  );
 });
 
 test("fix 5: an icon or other file answered with the home page is not saved either", async () => {

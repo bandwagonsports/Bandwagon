@@ -72,23 +72,53 @@ function generationConfigFor(model, cfg) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function requestModel(model, system, prompt, cfg, schema, ip) {
+// ── Time limits ──────────────────────────────────────────────────────────────
+// Vercel stops this function after maxDuration (60 s, set for api/get-meat.js in vercel.json).
+// Each recap has a deadline of RECAP_DEADLINE_MS from the moment the request arrives:
+//   - Before Gemini: Redis checks (1 s timeout each) and ESPN (8 s timeout, twice) take at most about 18 s.
+//   - Each Gemini request (sending, waiting and reading the answer) is cut off after GEMINI_TIMEOUT_MS,
+//     or sooner if the deadline is closer.
+//   - No Gemini request, retry or pause starts with less than MIN_CALL_MS left before the deadline.
+// So however the retries, pauses and fallbacks add up, Gemini work ends by the deadline: 45 s, leaving 15 s spare.
+export const GEMINI_TIMEOUT_MS = 15_000;
+export const RECAP_DEADLINE_MS = 45_000;
+const MIN_CALL_MS = 5_000;
+const RETRY_PAUSE_MS = 2_000;
+
+/**
+ * One request to Google. Returns { status, ok, text, timedOut }, with the answer already read.
+ * `ctx` is { ip, deadline }: the visitor (for their daily allowance) and when this recap must be done by.
+ */
+async function requestModel(model, system, prompt, cfg, schema, ctx) {
+  if (ctx.deadline - Date.now() < MIN_CALL_MS) throw new Error(`out of time before asking ${model}`);
   // Every request to Google (retries and fallbacks too) counts against the visitor's and the site's daily budgets
-  const gate = await takeGeminiCall(ip);
+  const gate = await takeGeminiCall(ctx.ip);
   if (gate !== "ok") throw new BudgetError(gate);
-  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        ...generationConfigFor(model, cfg),
-        responseMimeType: "application/json",
-        responseSchema: schema,
-      },
-    }),
-  });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), Math.max(0, Math.min(GEMINI_TIMEOUT_MS, ctx.deadline - Date.now())));
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      signal: ctl.signal,
+      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          ...generationConfigFor(model, cfg),
+          responseMimeType: "application/json",
+          responseSchema: schema,
+        },
+      }),
+    });
+    // Read the answer inside the time limit too: a reply that starts but never finishes is cut off as well
+    return { status: res.status, ok: res.ok, text: await res.text(), timedOut: false };
+  } catch (e) {
+    if (ctl.signal.aborted) return { status: 0, ok: false, text: "", timedOut: true };
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -132,43 +162,40 @@ export function wasRerouted(requested, data) {
   return !!v && !v.startsWith(requested);
 }
 
-async function errorMessage(res) {
+// Google's error text from a failed answer's body
+function errorMessage(text) {
   try {
-    const t = await res.text();
-    try {
-      return String(JSON.parse(t)?.error?.message || t).slice(0, 300);
-    } catch {
-      return t.slice(0, 300);
-    }
+    return String(JSON.parse(text)?.error?.message || text).slice(0, 300);
   } catch {
-    return "";
+    return text.slice(0, 300);
   }
 }
 
 const reroutedWarned = new Set(); // one warning per model per warm server, so the logs aren't flooded
 
 // Asks Gemini for an answer in the given JSON shape and returns it as an object.
-// `ip` is the visitor's, for their daily Gemini allowance.
-async function callGemini(system, prompt, cfg, schema, ip) {
+// `ctx` is { ip, deadline } (see requestModel).
+async function callGemini(system, prompt, cfg, schema, ctx) {
   const models = [PRIMARY_MODEL];
   if (FALLBACK_MODEL && FALLBACK_MODEL !== PRIMARY_MODEL) models.push(FALLBACK_MODEL);
 
   const problems = [];
   for (const model of models) {
-    let res = await requestModel(model, system, prompt, cfg, schema, ip);
-    if (res.status === 503) {
-      // temporarily overloaded: one short retry on the same model
-      await sleep(2000);
-      res = await requestModel(model, system, prompt, cfg, schema, ip);
+    let res = await requestModel(model, system, prompt, cfg, schema, ctx);
+    if (res.status === 503 && ctx.deadline - Date.now() - RETRY_PAUSE_MS >= MIN_CALL_MS) {
+      // temporarily overloaded: one short retry on the same model, if there's time
+      await sleep(RETRY_PAUSE_MS);
+      res = await requestModel(model, system, prompt, cfg, schema, ctx);
     }
-    // Rate limited (429), or still overloaded after the retry (503): this model is busy, so try the fallback
-    if (res.status === 429 || res.status === 503) {
-      problems.push(`${model}: ${res.status}`);
-      console.warn(`[get-meat] ${model} ${res.status === 429 ? "rate limited" : "overloaded"}, trying fallback`);
+    // Too slow, rate limited (429), or still overloaded (503): this model is busy, so try the fallback
+    if (res.timedOut || res.status === 429 || res.status === 503) {
+      const why = res.timedOut ? "timed out" : res.status === 429 ? "rate limited" : "overloaded";
+      problems.push(`${model}: ${res.timedOut ? "timeout" : res.status}`);
+      console.warn(`[get-meat] ${model} ${why}, trying fallback`);
       continue;
     }
     if (!res.ok) {
-      const msg = await errorMessage(res);
+      const msg = errorMessage(res.text);
       const kind = classifyModelError(res.status, msg);
       if (kind === "missing") {
         console.error(
@@ -185,7 +212,7 @@ async function callGemini(system, prompt, cfg, schema, ip) {
       problems.push(`${model}: ${res.status}`);
       continue; // try the fallback so readers still get a recap
     }
-    const data = await res.json();
+    const data = JSON.parse(res.text);
     if (wasRerouted(model, data) && !reroutedWarned.has(model)) {
       reroutedWarned.add(model);
       console.error(
@@ -426,6 +453,7 @@ const dailyLimit = res => {
 
 export default async function handler(req, res) {
   const ip = clientIp(req);
+  const ctx = { ip, deadline: Date.now() + RECAP_DEADLINE_MS }; // see "Time limits" above
   // Per-visitor limit first, so even junk requests count. Recaps the CDN serves from cache never get here.
   const rate = await checkRecapRate(ip);
   if (!rate.ok) {
@@ -462,7 +490,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const draft = await callGemini(WRITER_RULES, `Facts:\n${facts.text}`, WRITER, RECAP_SCHEMA, ip);
+    const draft = await callGemini(WRITER_RULES, `Facts:\n${facts.text}`, WRITER, RECAP_SCHEMA, ctx);
 
     let missed = cleanText(draft.whatYouMissed);
     let points = cleanPoints(draft.waterCooler).slice(0, 3);
@@ -481,7 +509,7 @@ export default async function handler(req, res) {
         `Facts:\n${facts.text}\n\nRecap lines:\n${lines}`,
         CHECK,
         CHECK_SCHEMA,
-        ip,
+        ctx,
       );
       ({ missed, points, hotTakes } = applyFixes(checked, { missed, points, hotTakes }));
     } catch (e) {

@@ -341,3 +341,42 @@ describe("/api/check", () => {
     expect(res.headers["cache-control"]).toBe("s-maxage=60");
   });
 });
+
+describe("per-visitor rate limits on the ESPN routes", () => {
+  const ROUTES = [
+    ["scores", "/api/scores?teamId=21&sport=NFL", 120, {}],
+    ["roster", "/api/roster?teamId=21&sport=NFL", 60, { roster: [] }],
+    ["teams", "/api/teams?sport=NFL", 60, { teams: [] }],
+  ];
+
+  it.each(ROUTES)(
+    "%s: over its limit per 10 minutes → 429 with Retry-After, before any ESPN work",
+    async (name, url, limit, shape) => {
+      const { calls } = fakeUpstream({ espn: NFL });
+      for (let i = 0; i < limit; i++) expect((await call(api[name], url + "&junk=1")).statusCode).toBe(400);
+      calls.espn.length = 0;
+
+      const blocked = await call(api[name], url);
+      expect(blocked.statusCode).toBe(429);
+      expect(blocked.body).toEqual({ error: "Too many requests. Try again in a few minutes.", ...shape });
+      expect(blocked.headers["cache-control"]).toBe("no-store");
+      const retry = Number(blocked.headers["retry-after"]);
+      expect(retry).toBeGreaterThan(0);
+      expect(retry).toBeLessThanOrEqual(600);
+      expect(calls.espn).toEqual([]);
+
+      // Another visitor is fine, and so is this visitor on the other routes
+      expect((await call(api[name], url + "&junk=1", { ip: "9.9.9.9" })).statusCode).toBe(400);
+      for (const [other, otherUrl] of ROUTES)
+        if (other !== name) expect((await call(api[other], otherUrl + "&junk=1")).statusCode).toBe(400);
+    },
+  );
+
+  it("addresses in one IPv6 /64 share the limit", async () => {
+    fakeUpstream({ espn: NFL });
+    for (let i = 0; i < 60; i++)
+      await call(api.teams, "/api/teams?junk=1", { ip: `2001:db8:1:2::${(i + 1).toString(16)}` });
+    expect((await call(api.teams, "/api/teams?sport=NFL", { ip: "2001:db8:1:2::ffff" })).statusCode).toBe(429);
+    expect((await call(api.teams, "/api/teams?sport=NFL", { ip: "2001:db8:1:3::1" })).statusCode).toBe(200);
+  });
+});

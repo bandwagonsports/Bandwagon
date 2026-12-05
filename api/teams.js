@@ -5,12 +5,14 @@
  * Cached a day: team lists only change between seasons.
  */
 import { SOCCER_LEAGUES, getTeams } from "./_espn.js";
-import { guard, PARAMS } from "./_guard.js";
+import { guard, withinRate, PARAMS } from "./_guard.js";
+import { checkRouteRate } from "./_limits.js";
 
 // Exactly one param: /api/teams?sport=NFL (a league code, or SOCCER)
 export const SPEC = [["sport", PARAMS.leagueOrSoccer]];
 
 export default async function handler(req, res) {
+  if (!(await withinRate(req, res, ip => checkRouteRate("teams", ip), { teams: [] }))) return;
   const q = guard(req, res, SPEC, { teams: [] });
   if (!q) return;
   const { sport } = q;

@@ -166,7 +166,16 @@ describe("/api/scores", () => {
       const res = await call(api.scores, "/api/scores?teamId=9999&sport=NFL");
       expect(res.statusCode).toBe(400);
       expect(res.body).toEqual({ error: "Unknown team." });
+      expect(res.headers["cache-control"]).toBe("no-store"); // a team ESPN adds later mustn't stay "unknown"
       expect(calls.espn).toEqual(["football/nfl/teams?limit=1000"]); // no schedule fetched
+    });
+
+    it("roster: an unknown team is a 400 that keeps the roster shape and is never cached", async () => {
+      fakeUpstream({ espn: NFL });
+      const res = await call(api.roster, "/api/roster?teamId=9999&sport=NFL");
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toEqual({ error: "Unknown team.", roster: [] });
+      expect(res.headers["cache-control"]).toBe("no-store");
     });
 
     it("POST → 405; swapped params → 308 to the canonical URL", async () => {
@@ -339,6 +348,16 @@ describe("/api/check", () => {
     expect(res.body.badCount).toBe(15); // NFL answered, but with 2 teams instead of 32
     expect(res.body.bad.find(b => b.sport === "NFL")).toMatchObject({ teams: 2, ok: false });
     expect(res.headers["cache-control"]).toBe("s-maxage=60");
+  });
+
+  it("a league that fails says only 'Team list unavailable.' (the details go to the logs)", async () => {
+    fakeUpstream({ espn: { "football/nfl/teams?limit=1000": NFL_TEAMS } });
+    const res = await call(api.check, "/api/check");
+    const failed = res.body.bad.filter(b => b.teams === 0);
+    expect(failed.length).toBeGreaterThan(0);
+    for (const b of failed) expect(b.error).toBe("Team list unavailable.");
+    expect(JSON.stringify(res.body)).not.toMatch(/espn|status|404|https?:/i);
+    expect(console.error.mock.calls.flat().join(" ")).toMatch(/\[check\]/);
   });
 });
 

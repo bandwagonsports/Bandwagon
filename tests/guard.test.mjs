@@ -202,6 +202,30 @@ test("guard: 405 for other methods, 400 keeps the route's shape, 308 points at t
   assert.equal(res.headers.location, "/api/roster?teamId=21&sport=NFL");
   assert.match(res.headers["cache-control"], /s-maxage/);
 
+  // The redirect is rebuilt from the route's name, never copied from the path as sent
+  for (const [path, location] of [
+    ["/api/roster/", "/api/roster"],
+    ["/api/get-meat", "/api/get-meat"],
+  ]) {
+    res = mockRes();
+    guard(req(`${path}?sport=NFL&teamId=21`), res, TEAM_SPEC);
+    assert.equal(res.headers.location, `${location}?teamId=21&sport=NFL`, path);
+  }
+  for (const path of [
+    "//evil.example/api/roster",
+    "/api/../roster",
+    "/api/%2F%2Fevil.example",
+    "/x/api/roster",
+    "/api/Roster",
+  ]) {
+    res = mockRes();
+    assert.equal(guard(req(`${path}?sport=NFL&teamId=21`), res, TEAM_SPEC, { roster: [] }), null, path);
+    assert.equal(res.statusCode, 400, path);
+    assert.equal(res.headers.location, undefined, path);
+    assert.equal(res.headers["cache-control"], "no-store", path);
+    assert.deepEqual(res.body.roster, [], path);
+  }
+
   res = mockRes();
   assert.deepEqual(guard(req("/api/roster?teamId=21&sport=NFL", { method: "HEAD" }), res, TEAM_SPEC), {
     teamId: "21",

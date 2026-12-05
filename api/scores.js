@@ -3,7 +3,7 @@
  * Cached 5 minutes on success (ESPN is free, so a refresh can pick up new results); failures are never cached.
  */
 import { validTeam, getTeamData } from "./_espn.js";
-import { guard, withinRate, PARAMS } from "./_guard.js";
+import { guard, withinRate, PARAMS, unknownTeam } from "./_guard.js";
 import { checkRouteRate } from "./_limits.js";
 
 // Exactly these params, in this order: /api/scores?teamId=21&sport=NFL
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   const { teamId, sport } = q;
 
   try {
-    if (!(await validTeam(sport, teamId))) return res.status(400).json({ error: "Unknown team." });
+    if (!(await validTeam(sport, teamId))) return unknownTeam(res);
     const d = await getTeamData(sport, teamId);
     const done = d.games.filter(g => g.completed);
     const upcoming = d.games.filter(g => !g.completed && !g.canceled);

@@ -22,7 +22,9 @@ export default async function handler(req, res) {
         const want = MIN[sport] ?? 10;
         return { sport, league: L.label, teams: teams.length, ok: teams.length >= want, sample: teams[0]?.full };
       } catch (e) {
-        return { sport, league: L.label, teams: 0, ok: false, error: e.message };
+        // The details go to Vercel's logs only; visitors just see that this league's list didn't load
+        console.error(`[check] ${sport}:`, e.message);
+        return { sport, league: L.label, teams: 0, ok: false, error: "Team list unavailable." };
       }
     }),
   );

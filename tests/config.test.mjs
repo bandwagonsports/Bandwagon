@@ -25,6 +25,24 @@ test("CSP: scripts only from this site, never inline", () => {
   assert.doesNotMatch(csp, /unsafe-eval/);
 });
 
+test("security headers: HTTPS only, no cross-site window or file sharing, no ad-tracking topics", () => {
+  assert.equal(header("/(.*)", "Strict-Transport-Security"), "max-age=63072000; includeSubDomains");
+  assert.equal(header("/(.*)", "Cross-Origin-Opener-Policy"), "same-origin");
+  assert.equal(header("/(.*)", "Cross-Origin-Resource-Policy"), "same-origin");
+  const perms = header("/(.*)", "Permissions-Policy");
+  for (const p of ["browsing-topics=()", "interest-cohort=()", "camera=()", "geolocation=()"])
+    assert.ok(perms.includes(p), p);
+  assert.equal(header("/(.*)", "X-Frame-Options"), "DENY");
+  assert.match(header("/(.*)", "Content-Security-Policy"), /frame-ancestors 'none'/);
+});
+
+test("vite preview (used by the Playwright test) sends the same headers as Vercel, so CSP is really tested", async () => {
+  const { default: config } = await import("../vite.config.mjs");
+  for (const { key, value } of vercel.headers.find(h => h.source === "/(.*)").headers)
+    assert.equal(config.preview?.headers?.[key], value, key);
+  assert.equal(config.server?.headers, undefined, "not in `npm run dev` (Vite's live reload needs inline scripts)");
+});
+
 test("service worker is always re-checked; Vite's hashed /assets/ files are cached for good", () => {
   assert.equal(header("/sw.js", "Cache-Control"), "no-cache");
   assert.match(header("/assets/(.*)", "Cache-Control"), /immutable/);
@@ -52,6 +70,12 @@ test("rewrites: only the app's own pages go to index.html; /api/ and /assets/ ar
     assert.equal(spa.test(path), true, path);
   for (const r of vercel.rewrites)
     assert.notEqual(r.destination, r.source.replace("(.*)", "$1"), "no do-nothing rewrites");
+});
+
+test("GitHub checks run with read-only access", () => {
+  const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(ci, /^permissions:\r?\n {2}contents: read\r?$/m);
+  assert.doesNotMatch(ci, /: write\b/);
 });
 
 test("Node version matches the Vercel project (24.x)", () => {

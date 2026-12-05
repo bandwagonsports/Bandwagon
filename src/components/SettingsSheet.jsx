@@ -11,15 +11,15 @@ export default function SettingsSheet({ onClose, onEditTeams, onManageTeams, onC
   const cancelRef = useRef(null);
   const clearRef = useRef(null);
   const [confirming, setConfirming] = useState(false);
-  const firstRender = useRef(true);
+  const shownStep = useRef(confirming);
   useDialog({ onClose, initialFocusRef: closeRef, returnFocusRef, containerRef: boxRef, trap: true });
 
-  // Move focus to the new buttons when the confirm step opens or closes
+  // Move focus to the new buttons when the confirm step opens or closes, and only then. (Comparing with the
+  // step last focused, not "skip the first run": React's StrictMode runs this twice on open, and the second
+  // run used to move focus from Close to "Clear my data".)
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
+    if (shownStep.current === confirming) return;
+    shownStep.current = confirming;
     (confirming ? cancelRef : clearRef).current?.focus();
   }, [confirming]);
 

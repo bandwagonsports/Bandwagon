@@ -66,6 +66,16 @@ export function checkQuery(req, spec) {
 }
 
 /**
+ * The route's own address for a redirect ("/api/scores"), rebuilt from its name only, or null if the path
+ * isn't a plain /api/<name>. The redirect must never copy the path as sent: "//evil.example/api/scores"
+ * would be read by the browser as another site, and odd encodings could point elsewhere on this one.
+ */
+export function routePath(req) {
+  const m = splitUrl(req).path.match(/^\/api\/([a-z][a-z-]{0,30})\/?$/);
+  return m ? `/api/${m[1]}` : null;
+}
+
+/**
  * Runs the method and query checks for a route. Returns the params when the request may go on;
  * otherwise sends the 405/400/308 itself and returns null. `extra` is merged into 400 bodies
  * (e.g. { roster: [] }) so every error keeps the shape the app already expects.
@@ -84,7 +94,12 @@ export function guard(req, res, spec, extra = {}) {
     return null;
   }
   if (q.redirect) {
-    const { path } = splitUrl(req);
+    const path = routePath(req);
+    if (!path) {
+      res.setHeader("Cache-Control", "no-store");
+      res.status(400).json({ error: "Bad path.", ...extra });
+      return null;
+    }
     res.setHeader("Location", q.canonical ? `${path}?${q.canonical}` : path);
     res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=86400"); // the redirect itself is cached
     res.status(308).end();
@@ -105,6 +120,15 @@ export async function withinRate(req, res, check, extra = {}) {
   res.setHeader("Cache-Control", "no-store");
   res.status(429).json({ error: "Too many requests. Try again in a few minutes.", ...extra });
   return false;
+}
+
+/**
+ * 400 for a team ID that isn't in the league. Never cached: a team ESPN adds later (or a list that loaded
+ * short) must not stay "unknown" in Vercel's cache or the service worker's saved copies.
+ */
+export function unknownTeam(res, extra = {}) {
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(400).json({ error: "Unknown team.", ...extra });
 }
 
 /** The caller's IP. On Vercel these headers are set by Vercel itself, not the visitor. */

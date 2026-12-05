@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, within, act, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { installFakeApi, seedSaved, reply, scoresFor, meatFor, pick, freshApp } from "./test/fakeApi";
+import { installFakeApi, seedSaved, savedState, reply, scoresFor, meatFor, pick, freshApp } from "./test/fakeApi";
 
 let App;
 beforeEach(async () => {
@@ -74,7 +74,10 @@ describe("errors", () => {
     expect(await screen.findByText("Eagles won a wild one 39-38 last night.")).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't load the schedule/)).not.toBeInTheDocument();
     // Refresh skips the browser cache
-    expect(api).toHaveBeenCalledWith("/api/scores?teamId=21&sport=NFL", { cache: "no-cache" });
+    expect(api).toHaveBeenCalledWith(
+      "/api/scores?teamId=21&sport=NFL",
+      expect.objectContaining({ cache: "no-cache", signal: expect.any(AbortSignal) }),
+    );
   });
 
   it("a network error (fetch throws) is handled like a bad answer", async () => {
@@ -234,8 +237,16 @@ describe("offline", () => {
     api.mockClear();
     vi.restoreAllMocks(); // navigator.onLine is true again
     act(() => window.dispatchEvent(new Event("online")));
-    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/scores?teamId=21&sport=NFL", { cache: "no-cache" }));
-    expect(api).toHaveBeenCalledWith("/api/get-meat?teamId=21&sport=NFL", { cache: "no-cache" });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(
+        "/api/scores?teamId=21&sport=NFL",
+        expect.objectContaining({ cache: "no-cache", signal: expect.any(AbortSignal) }),
+      ),
+    );
+    expect(api).toHaveBeenCalledWith(
+      "/api/get-meat?teamId=21&sport=NFL",
+      expect.objectContaining({ cache: "no-cache", signal: expect.any(AbortSignal) }),
+    );
     expect(await screen.findByText(/^Updated/)).toBeInTheDocument();
   });
 
@@ -246,6 +257,44 @@ describe("offline", () => {
     act(() => window.dispatchEvent(new Event("online")));
     expect(api).not.toHaveBeenCalled();
     expect(within(document.body).getByRole("heading", { name: /pick your\s*sports/i })).toBeInTheDocument();
+  });
+});
+
+describe("streak", () => {
+  const streakButton = () => screen.getByRole("button", { name: /^Streak:/ });
+
+  it("an app left open past midnight lets you check in again, and the streak carries on", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 5, 23, 59, 30));
+      seedSaved({ streak: 3, lastCheckIn: "2026-12-05" });
+      installFakeApi();
+      render(<App />);
+      expect(streakButton()).toHaveAccessibleName(/^Streak: 3 days, checked in today/);
+      await act(async () => vi.advanceTimersByTime(60_000)); // the clock passes midnight
+      expect(streakButton()).toHaveAccessibleName(/^Streak: 3 days, tap to check in/);
+      await act(async () => streakButton().click());
+      expect(streakButton()).toHaveAccessibleName(/^Streak: 4 days, checked in today/);
+      expect(savedState()).toMatchObject({ streak: 4, lastCheckIn: "2026-12-06" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a day missed while the app stays open resets the streak", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 6, 23, 59, 30));
+      seedSaved({ streak: 3, lastCheckIn: "2026-12-05" }); // yesterday: still alive
+      installFakeApi();
+      render(<App />);
+      expect(streakButton()).toHaveAccessibleName(/^Streak: 3 days, tap to check in/);
+      await act(async () => vi.advanceTimersByTime(60_000)); // now Dec 7: Dec 6 was missed
+      expect(streakButton()).toHaveAccessibleName(/^Streak: 0 days, tap to check in/);
+      expect(savedState().streak).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

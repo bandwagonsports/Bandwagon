@@ -425,6 +425,28 @@ describe("rate limit", () => {
     ]);
   });
 
+  it("a shared counter with no expiry (TTL -1) is given one, so the visitor isn't blocked forever", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://fake-redis.example");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fake-token");
+    const { calls } = fakeUpstream({
+      espn: ESPN,
+      // Over the limit, and Redis says the key never expires
+      redis: cmds => json(cmds[0][0] === "INCR" ? [{ result: 31 }, { result: 0 }, { result: -1 }] : [{ result: 1 }]),
+    });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(429);
+    expect(res.headers["retry-after"]).toBe("600"); // a full window from now, not "forever"
+    expect(calls.redis[1]).toEqual([["EXPIRE", "local:rl:meat:1.2.3.4", "600"]]);
+  });
+
+  it("a normal TTL is left alone (no extra Redis call)", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://fake-redis.example");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fake-token");
+    const { calls } = fakeUpstream({ espn: ESPN, redis: () => json([{ result: 31 }, { result: 0 }, { result: 250 }]) });
+    await call(api.meat, URL_OK);
+    expect(calls.redis).toHaveLength(1);
+  });
+
   it("Upstash down or answering garbage: falls back to the in-memory count instead of failing", async () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://fake-redis.example");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fake-token");

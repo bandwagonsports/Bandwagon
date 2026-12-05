@@ -14,8 +14,11 @@ import vm from "node:vm";
 const ORIGIN = "https://www.bandwagon.news";
 const SOURCE = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 
-/** A fresh service worker. `net(req)` plays the network; `slowSave` delays every cache write (ms). */
-function load(net, { code = SOURCE, slowSave = 0 } = {}) {
+/**
+ * A fresh service worker. `net(req)` plays the network; `slowSave` delays every cache write (ms).
+ * `timeScale` speeds up the worker's own timers (0.001: its 12 s wait takes 12 ms).
+ */
+function load(net, { code = SOURCE, slowSave = 0, timeScale = 1 } = {}) {
   const stores = new Map();
   const keyOf = r => new URL(typeof r === "string" ? r : r.url, ORIGIN).href;
   const bare = href => {
@@ -66,7 +69,8 @@ function load(net, { code = SOURCE, slowSave = 0 } = {}) {
     Request,
     console,
     Promise,
-    setTimeout,
+    setTimeout: (fn, ms) => setTimeout(fn, ms * timeScale),
+    clearTimeout,
   };
   vm.runInNewContext(code, ctx);
 
@@ -467,6 +471,76 @@ test("fix 5: an API answer marked X-Bandwagon-Partial doesn't replace the last f
   await finish(partial);
   mode = "offline";
   assert.deepEqual((await (await sw.request("/api/teams?sport=SOCCER")).res.json()).teams, ["a", "b", "c"]);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Slow network (hardening-2): a request that hangs falls back to the saved copy instead of waiting forever.
+// The worker's timers run 1000x faster here: its 8 s page wait is 8 ms, the 12 s API wait 12 ms,
+// the 50 s recap wait 50 ms.
+// ---------------------------------------------------------------------------------------------
+const later = (ms, make) => new Promise(r => setTimeout(() => r(make()), ms));
+const FAST = { timeScale: 0.001 };
+
+test("slow network: a hanging API request shows the saved copy, and the late answer is still saved", async () => {
+  let mode = "fast";
+  const sw = load(async () => (mode === "fast" ? json({ v: "old" }) : later(40, () => json({ v: "new" }))), FAST);
+  await finish(await sw.request("/api/scores?teamId=21&sport=NFL"));
+  mode = "slow";
+  const r = await sw.request("/api/scores?teamId=21&sport=NFL");
+  assert.equal(r.res.headers.get("X-Bandwagon-Offline"), "1", "marked as the saved copy");
+  assert.deepEqual(await r.res.json(), { v: "old" });
+  await Promise.all(r.waits); // the worker is kept alive until the real answer is saved
+  const saved = sw.store("bw-api-").get(`${ORIGIN}/api/scores?teamId=21&sport=NFL`);
+  assert.deepEqual(await saved.clone().json(), { v: "new" }, "next time the newer answer is used");
+});
+
+test("slow network: with nothing saved, a slow API request is simply waited for", async () => {
+  const sw = load(async () => later(40, () => json({ v: "new" })), FAST);
+  const r = await sw.request("/api/scores?teamId=21&sport=NFL");
+  assert.equal(r.res.headers.get("X-Bandwagon-Offline"), null);
+  assert.deepEqual(await r.res.json(), { v: "new" });
+});
+
+test("slow network: recaps get longer (they can take 45 s on the server) before the saved copy is used", async () => {
+  let mode = "fast";
+  const sw = load(async () => (mode === "fast" ? json({ v: "old" }) : later(30, () => json({ v: "new" }))), FAST);
+  await finish(await sw.request("/api/get-meat?teamId=21&sport=NFL"));
+  mode = "slow"; // 30 s: too slow for scores, fine for a recap
+  const r = await sw.request("/api/get-meat?teamId=21&sport=NFL");
+  assert.deepEqual(await r.res.json(), { v: "new" });
+});
+
+test("slow network: a hanging page opens the saved copy; with nothing saved it waits for the real page", async () => {
+  let n = 0;
+  const sw = load(async () => {
+    const body = `<html>visit ${++n}</html>`;
+    return later(30, () => html(body)); // every answer takes 30 s; pages wait 8 s
+  }, FAST);
+  const first = await sw.request("/", { mode: "navigate" });
+  assert.equal(await first.res.text(), "<html>visit 1</html>", "nothing saved yet: waited for the real page");
+  await finish(first);
+  const second = await sw.request("/", { mode: "navigate" });
+  assert.equal(await second.res.text(), "<html>visit 1</html>", "saved copy shown instead of waiting");
+});
+
+test("slow network: another page isn't swapped for the saved home page (that's only for no connection)", async () => {
+  let mode = "fast";
+  const sw = load(async req => {
+    if (mode === "offline") return offline();
+    const body = new URL(req.url).pathname === "/" ? "<html>home</html>" : "<html>privacy</html>";
+    return mode === "fast" ? html(body) : later(30, () => html(body));
+  }, FAST);
+  await finish(await sw.request("/", { mode: "navigate" })); // only the home page is saved
+  mode = "slow";
+  assert.equal(await (await sw.request("/privacy", { mode: "navigate" })).res.text(), "<html>privacy</html>");
+  mode = "offline";
+  assert.equal(await (await sw.request("/terms", { mode: "navigate" })).res.text(), "<html>home</html>");
+});
+
+test("network failure with nothing saved: pages get the offline page, API requests fail", async () => {
+  const sw = load(offline, FAST);
+  assert.equal((await sw.request("/", { mode: "navigate" })).res.status, 503);
+  await assert.rejects(sw.request("/api/scores?teamId=21&sport=NFL"));
 });
 
 test("fix 5: 206 partial, opaque and error answers are never saved", async () => {

@@ -2,11 +2,12 @@
 // Search filters across every position; tapping a player opens a card with ESPN's details.
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
-import { C, BODY_FONT, readableOn } from "../theme";
+import { C, BODY_FONT, HEAD_FONT, readableOn } from "../theme";
 import { sportLabel, isSoccer } from "../data";
+import { fetchWithTimeout } from "../net";
 import { useDialog } from "./common";
 
-const cache = new Map(); // "NFL:21" -> roster response, kept while the page is open
+const cache = new Map(); // "NFL:21" -> full roster response, kept while the page is open
 
 const fold = s =>
   String(s ?? "")
@@ -21,27 +22,48 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
   const [openPos, setOpenPos] = useState(null);
   const [query, setQuery] = useState("");
   const [player, setPlayer] = useState(null); // { p, group } shown in the detail card
+  const [attempt, setAttempt] = useState(0); // "Try again" bumps this to load again
   const openerRef = useRef(null);
 
   useEffect(() => {
     if (cache.has(teamKey)) return;
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     (async () => {
       try {
-        const res = await fetch(`/api/roster?teamId=${team.id}&sport=${sport}`);
+        const res = await fetchWithTimeout(`/api/roster?teamId=${team.id}&sport=${sport}`);
         if (!res.ok) throw new Error("bad status");
         const json = await res.json();
-        cache.set(teamKey, json);
+        // Keep only a full, fresh roster for the rest of the visit. An empty one (ESPN having a bad moment,
+        // marked X-Bandwagon-Partial) or the offline saved copy is shown, but asked for again next time.
+        const complete =
+          Array.isArray(json?.roster) &&
+          json.roster.length > 0 &&
+          res.headers.get("X-Bandwagon-Partial") !== "1" &&
+          res.headers.get("X-Bandwagon-Offline") !== "1";
+        if (complete) cache.set(teamKey, json);
         if (!cancelled) setData(json);
       } catch {
-        if (!cancelled) setError("Could not load roster. Try again.");
+        if (!cancelled) setError("Could not load roster.");
       }
       if (!cancelled) setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [teamKey, team.id, sport]);
+  }, [teamKey, team.id, sport, attempt]);
+
+  const retry = () => setAttempt(a => a + 1);
+  const retryButton = (
+    <button
+      className="btn"
+      onClick={retry}
+      style={{ marginTop: 10, background: C.gold, color: C.midnight, fontFamily: HEAD_FONT }}
+    >
+      Try again
+    </button>
+  );
 
   const groups = data?.roster || [];
   const q = fold(query.trim());
@@ -171,6 +193,7 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
           <div role="alert" style={{ fontSize: 13, color: C.redText, fontFamily: BODY_FONT }}>
             {error}
           </div>
+          {retryButton}
         </div>
       )}
 
@@ -236,6 +259,7 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
           <div style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT }}>
             No roster data available for this team yet.
           </div>
+          {retryButton}
         </div>
       )}
 

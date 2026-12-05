@@ -3,7 +3,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { C, CSS, HEAD_FONT } from "./theme";
 import { BADGES, TABS, groupOf } from "./data";
 import { dayKey, refreshAllowed } from "./utils";
-import { loadSaved, saveState, clearSaved, EMPTY } from "./storage";
+import { loadSaved, saveState, clearSaved, EMPTY, streakToday, streakAfterCheckIn } from "./storage";
+import { fetchWithTimeout, TIMEOUT_MS, RECAP_TIMEOUT_MS } from "./net";
 import { Footer, Toast } from "./components/common";
 import { Header, BottomNav, UpdatedBar } from "./components/Chrome";
 import { SportsScreen, TeamsScreen } from "./components/Onboarding";
@@ -39,9 +40,10 @@ const standIns = [MEAT_FALLBACK, MEAT_OFFLINE, MEAT_LIMIT];
  * Fetch JSON. When there's no connection the service worker (public/sw.js) answers with the last
  * saved copy and marks it, so this returns { data, offline: true, savedAt } in that case.
  * A failed answer throws; `err.daily` is true when the server said the day's recap limit is reached.
+ * A request that hangs is given up after `ms` and throws too, so the screen never waits forever.
  */
-async function getJSON(url, fresh) {
-  const res = await fetch(url, fresh ? { cache: "no-cache" } : undefined);
+async function getJSON(url, fresh, ms = TIMEOUT_MS) {
+  const res = await fetchWithTimeout(url, fresh ? { cache: "no-cache" } : undefined, ms);
   if (!res.ok) {
     const err = new Error("bad status");
     if (res.status === 429) err.daily = (await res.json().catch(() => null))?.limit === "daily";
@@ -169,7 +171,7 @@ export default function Bandwagon() {
     let data,
       offline = false;
     try {
-      ({ data, offline } = await getJSON(`/api/get-meat?teamId=${x.tid}&sport=${x.sp}`, fresh));
+      ({ data, offline } = await getJSON(`/api/get-meat?teamId=${x.tid}&sport=${x.sp}`, fresh, RECAP_TIMEOUT_MS));
     } catch (e) {
       data = navigator.onLine === false ? MEAT_OFFLINE : e?.daily ? MEAT_LIMIT : MEAT_FALLBACK;
       offline = navigator.onLine === false;
@@ -232,9 +234,19 @@ export default function Bandwagon() {
   }, [online]);
 
   // ── Streak
+  // Worked out again whenever the day changes (`now` ticks every minute), so an app left open overnight
+  // lets you check in the next day, and a missed day resets the streak without reopening the app.
+  const today = dayKey(now);
+  useEffect(() => {
+    const s = streakToday(streak, lastCheckIn);
+    if (s.checkedIn !== checkedIn) setCheckedIn(s.checkedIn);
+    if (s.streak !== streak) setStreak(s.streak);
+  }, [today, streak, lastCheckIn, checkedIn]);
+
   function checkIn() {
-    if (checkedIn) return;
-    const next = streak + 1;
+    const s = streakToday(streak, lastCheckIn);
+    if (s.checkedIn) return;
+    const next = streakAfterCheckIn(streak, lastCheckIn);
     setCheckedIn(true);
     setStreak(next);
     setLastCheckIn(dayKey(new Date()));

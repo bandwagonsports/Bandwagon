@@ -60,6 +60,31 @@ export function migrateV1(raw) {
   return { groups, picks };
 }
 
+const yesterday = now => {
+  const d = new Date(now);
+  d.setDate(d.getDate() - 1);
+  return dayKey(d);
+};
+
+/**
+ * The streak as it stands right now (local time). Worked out from the saved count and the last check-in day,
+ * so it stays right when the app is left open past midnight, not just when it's opened:
+ *  - checked in today: { streak, checkedIn: true }
+ *  - checked in yesterday (or never): the streak is still alive, waiting for today's check-in
+ *  - last check-in before yesterday: a day was missed, so the streak is back to 0
+ */
+export function streakToday(streak, lastCheckIn, now = new Date()) {
+  if (lastCheckIn === dayKey(now)) return { streak, checkedIn: true };
+  if (!lastCheckIn || lastCheckIn === yesterday(now)) return { streak, checkedIn: false };
+  return { streak: 0, checkedIn: false };
+}
+
+/** The streak after checking in now. Checking in twice on one day changes nothing. */
+export function streakAfterCheckIn(streak, lastCheckIn, now = new Date()) {
+  const s = streakToday(streak, lastCheckIn, now);
+  return s.checkedIn ? s.streak : Math.min(s.streak + 1, MAX_STREAK);
+}
+
 /**
  * Reads the saved state, checking every field. Anything corrupt or tampered with (bad JSON, wrong types,
  * unknown leagues, odd dates) is dropped field by field, keeping whatever is still valid; nothing here can
@@ -87,13 +112,10 @@ export function loadSaved() {
       ({ groups, picks } = migrateV1(raw));
     }
     const n = Number(raw.streak);
-    let streak = Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), MAX_STREAK) : 0;
+    const saved = Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), MAX_STREAK) : 0;
     const last =
       typeof raw.lastCheckIn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastCheckIn) ? raw.lastCheckIn : null;
-    const yest = new Date();
-    yest.setDate(yest.getDate() - 1);
-    const checkedIn = last === dayKey(new Date());
-    if (last && !checkedIn && last !== dayKey(yest)) streak = 0; // missed a day
+    const { streak, checkedIn } = streakToday(saved, last);
     return { groups, picks, streak, lastCheckIn: last, checkedIn, screen: picks.length ? "app" : "sports" };
   } catch {
     return EMPTY;

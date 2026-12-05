@@ -167,3 +167,35 @@ test("resultLetter: soccer ties are draws", () => {
   assert.equal(resultLetter("T", "NFL"), "T");
   assert.equal(resultLetter("W", "ENG1"), "W");
 });
+
+// ── Streak worked out for "now" (hardening-2): right even when the app is left open past midnight
+const { streakToday, streakAfterCheckIn } = await import("../src/storage.js");
+const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h);
+
+test("streak: checked in today counts as done; yesterday or never keeps it alive; older resets it", () => {
+  const now = at(2026, 12, 5);
+  assert.deepEqual(streakToday(4, "2026-12-05", now), { streak: 4, checkedIn: true });
+  assert.deepEqual(streakToday(4, "2026-12-04", now), { streak: 4, checkedIn: false });
+  assert.deepEqual(streakToday(4, null, now), { streak: 4, checkedIn: false });
+  assert.deepEqual(streakToday(4, "2026-12-03", now), { streak: 0, checkedIn: false });
+});
+
+test("streak: an app left open overnight can check in again the next day", () => {
+  const evening = at(2026, 12, 5, 23);
+  assert.equal(streakToday(4, "2026-12-05", evening).checkedIn, true);
+  const nextMorning = at(2026, 12, 6, 7);
+  assert.equal(streakToday(4, "2026-12-05", nextMorning).checkedIn, false, "a new day, so not checked in yet");
+  assert.equal(streakAfterCheckIn(4, "2026-12-05", nextMorning), 5);
+});
+
+test("streak: checking in after a missed day starts again at 1, and twice in one day adds nothing", () => {
+  const now = at(2026, 12, 5);
+  assert.equal(streakAfterCheckIn(9, "2026-12-01", now), 1);
+  assert.equal(streakAfterCheckIn(9, "2026-12-05", now), 9);
+  assert.equal(streakAfterCheckIn(0, null, now), 1);
+});
+
+test("streak: month and year ends count as consecutive days", () => {
+  assert.equal(streakAfterCheckIn(2, "2026-11-30", at(2026, 12, 1)), 3);
+  assert.equal(streakAfterCheckIn(2, "2026-12-31", at(2027, 1, 1)), 3);
+});

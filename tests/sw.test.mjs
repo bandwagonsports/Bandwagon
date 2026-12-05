@@ -49,6 +49,8 @@ function load(net) {
     Request,
     console,
     Promise,
+    setTimeout,
+    clearTimeout,
   };
   vm.runInNewContext(code, ctx);
 

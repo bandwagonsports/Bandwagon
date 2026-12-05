@@ -149,7 +149,13 @@ async function redisCount(key, windowSec) {
     ]);
     const count = Number(incr);
     if (incr == null || !Number.isFinite(count)) throw new Error("bad answer");
-    const secs = Number(ttl);
+    let secs = Number(ttl);
+    // TTL -1: the counter exists but has no expiry (e.g. a Redis that ignores "NX", or a key set by hand).
+    // Left alone it would never reset and that visitor would stay blocked forever, so give it one now.
+    if (secs === -1) {
+      await redis([["EXPIRE", key, String(windowSec)]]).catch(e => redisTrouble(e.message));
+      secs = windowSec;
+    }
     return { count, reset: Date.now() + (secs > 0 ? secs : windowSec) * 1000 };
   } catch (e) {
     redisTrouble(e.message);

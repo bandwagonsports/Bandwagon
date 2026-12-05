@@ -80,8 +80,14 @@ describe("Pick your teams", () => {
         { sport: "NBA", id: "2", name: "Celtics" },
       ],
     });
-    expect(api).toHaveBeenCalledWith("/api/teams?sport=NFL");
-    expect(api).toHaveBeenCalledWith("/api/teams?sport=NBA");
+    expect(api).toHaveBeenCalledWith(
+      "/api/teams?sport=NFL",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(api).toHaveBeenCalledWith(
+      "/api/teams?sport=NBA",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 
   it("drops teams from a sport that was unticked before finishing", async () => {
@@ -169,5 +175,15 @@ describe("Team search", () => {
     await user.click(button("Try again"));
     expect(await findButton("Philadelphia Eagles")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("No sport to show", () => {
+  it("the team screen with no sport chosen asks for nothing (never /api/teams?sport=undefined)", async () => {
+    const { TeamsScreen } = await import("./Onboarding.jsx");
+    const noop = () => {};
+    render(<TeamsScreen groups={[]} picks={[]} step={0} setStep={noop} onToggle={noop} onBack={noop} onDone={noop} />);
+    await new Promise(r => setTimeout(r, 20)); // give any fetch a chance to start
+    expect(api).not.toHaveBeenCalled();
   });
 });

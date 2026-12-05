@@ -131,9 +131,12 @@ export const meatFor = name => ({
   waterCooler: "- One-point win.\n- Big game next week.",
 });
 
-/** A fetch Response stand-in. `offline: true` mimics the service worker answering from its saved copy. */
-export function reply(body, { status = 200, offline = false, date } = {}) {
-  const headers = new Map();
+/**
+ * A fetch Response stand-in. `offline: true` mimics the service worker answering from its saved copy;
+ * `headers` adds any others (e.g. { "X-Bandwagon-Partial": "1" }).
+ */
+export function reply(body, { status = 200, offline = false, date, headers: extra = {} } = {}) {
+  const headers = new Map(Object.entries(extra).map(([k, v]) => [k.toLowerCase(), v]));
   if (offline) {
     headers.set("x-bandwagon-offline", "1");
     headers.set("date", new Date(date ?? Date.now()).toUTCString());

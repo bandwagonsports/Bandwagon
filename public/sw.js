@@ -31,6 +31,11 @@ const OWN = new Set([...BUILD.assets, ...SHELL]);
 const MAX_STATIC = 60; // fonts and other /assets/ files beyond this many get dropped, oldest first
 const MAX_API = 120;
 const MAX_PAGES = 30; // other pages and files (privacy page, other icons...) beyond this many, oldest first
+// A bad signal can leave a request hanging with no error. After this long the saved copy is shown instead
+// (if there is one; if not, the worker keeps waiting and the app's own time limit in src/net.js applies).
+const PAGE_WAIT_MS = 8000;
+const API_WAIT_MS = 12000;
+const RECAP_WAIT_MS = 50000; // recaps can take up to 45 s on the server (api/get-meat.js)
 
 // If saving the home page or this build's files fails (bad signal mid-update), the install fails on
 // purpose: the browser keeps the old worker and its offline copy, and tries the update again later.
@@ -90,36 +95,82 @@ self.addEventListener("fetch", event => {
   event.waitUntil(answer.then(() => Promise.all(saves)).catch(() => {}));
 });
 
-async function page(req, saves) {
+const SLOW = Symbol("slow");
+
+/**
+ * Asks the network. `save(res)` saves a good answer (returning the save's promise, or nothing).
+ * If there's no answer within `ms`, or the network fails, `fallback(failed)` gives the saved copy (or null);
+ * `failed` is true when there's no connection at all, false when the network is only slow.
+ * With no saved copy, a slow request is simply waited for, and a failed one throws.
+ * An answer that arrives after the saved copy was shown is still saved for next time.
+ */
+async function withFallback(req, saves, ms, save, fallback) {
+  const live = fetch(req).then(res => ({ res, saving: save(res) }));
+  live.catch(() => {}); // a late failure is handled below; don't report it as unhandled
+  let timer;
+  const slow = new Promise(resolve => (timer = setTimeout(() => resolve(SLOW), ms)));
   try {
-    const res = await fetch(req);
-    if (saveable(req, res)) saves.push(put(PAGES, req, res.clone(), MAX_PAGES));
-    return res;
-  } catch {
-    const cache = await caches.open(PAGES);
-    return (await cache.match(req, { ignoreSearch: true })) || (await cache.match("/")) || offlinePage();
+    const first = await Promise.race([live, slow]);
+    if (first !== SLOW) {
+      if (first.saving) saves.push(first.saving);
+      return first.res;
+    }
+  } catch (err) {
+    const saved = await fallback(true);
+    if (saved) return saved;
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
+  // Slow network: show the saved copy now, and keep the worker alive until the real answer is saved
+  const saved = await fallback(false);
+  if (saved) {
+    saves.push(live.then(x => x.saving).catch(() => {}));
+    return saved;
+  }
+  const { res, saving } = await live;
+  if (saving) saves.push(saving);
+  return res;
 }
 
-async function api(req, saves) {
-  try {
-    const res = await fetch(req);
-    // Save good answers only (an error must not replace the last good copy). Skip "no-store" answers,
-    // and partial ones (e.g. a team list with a league missing) so they don't replace a full saved copy.
-    if (
-      saveable(req, res) &&
-      !/no-store/i.test(res.headers.get("Cache-Control") || "") &&
-      res.headers.get("X-Bandwagon-Partial") !== "1"
-    )
-      saves.push(put(API, req, res.clone(), MAX_API));
-    return res;
-  } catch (err) {
-    const saved = await (await caches.open(API)).match(req, { ignoreSearch: false });
-    if (!saved) throw err;
-    const headers = new Headers(saved.headers);
-    headers.set("X-Bandwagon-Offline", "1");
-    return new Response(saved.body, { status: 200, headers });
-  }
+function page(req, saves) {
+  return withFallback(
+    req,
+    saves,
+    PAGE_WAIT_MS,
+    res => (saveable(req, res) ? put(PAGES, req, res.clone(), MAX_PAGES) : undefined),
+    async failed => {
+      // This page's own saved copy; with no connection at all, the saved home page as a stand-in
+      const cache = await caches.open(PAGES);
+      return (await cache.match(req, { ignoreSearch: true })) || (failed && (await cache.match("/"))) || null;
+    },
+  ).catch(() => offlinePage());
+}
+
+function api(req, saves) {
+  const wait = new URL(req.url).pathname === "/api/get-meat" ? RECAP_WAIT_MS : API_WAIT_MS;
+  return withFallback(
+    req,
+    saves,
+    wait,
+    res => {
+      // Save good answers only (an error must not replace the last good copy). Skip "no-store" answers,
+      // and partial ones (e.g. a team list with a league missing) so they don't replace a full saved copy.
+      if (
+        saveable(req, res) &&
+        !/no-store/i.test(res.headers.get("Cache-Control") || "") &&
+        res.headers.get("X-Bandwagon-Partial") !== "1"
+      )
+        return put(API, req, res.clone(), MAX_API);
+    },
+    async () => {
+      const saved = await (await caches.open(API)).match(req, { ignoreSearch: false });
+      if (!saved) return null;
+      const headers = new Headers(saved.headers);
+      headers.set("X-Bandwagon-Offline", "1");
+      return new Response(saved.body, { status: 200, headers });
+    },
+  );
 }
 
 async function staticFile(req, saves) {

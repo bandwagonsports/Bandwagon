@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { C, BODY_FONT, HEAD_FONT } from "../theme";
 import { GROUPS, LEAGUE_LABELS } from "../data";
+import { fetchWithTimeout } from "../net";
 import { TeamMark } from "./common";
 
 /** "Done" in the top corner: back to the app with the teams picked so far. Hidden on first run (onDone not passed). */
@@ -117,13 +118,18 @@ function useTeamList(groupId) {
   const [state, setState] = useState(() => ({ teams: listCache.get(groupId) || null, error: false }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    // No sport to show (e.g. the last one was just unticked): ask for nothing, never "?sport=undefined"
+    if (!groupId) {
+      setState({ teams: null, error: false });
+      return;
+    }
     if (listCache.has(groupId)) {
       setState({ teams: listCache.get(groupId), error: false });
       return;
     }
     let cancelled = false;
     setState({ teams: null, error: false });
-    fetch(`/api/teams?sport=${groupId}`)
+    fetchWithTimeout(`/api/teams?sport=${encodeURIComponent(groupId)}`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error("bad status"))))
       .then(d => {
         if (cancelled) return;

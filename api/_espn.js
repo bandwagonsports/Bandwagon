@@ -79,22 +79,51 @@ export function toTeam(sport, t) {
 }
 
 // Kept in memory while the server stays warm; team lists change rarely (promotion/relegation happens once a year)
-const listCache = new Map();
+const listCache = new Map(); // sport → { at, teams, retryAt }
+const listInFlight = new Map(); // sport → the one request to ESPN that everyone asking right now is waiting on
 const LIST_TTL = 6 * 3600 * 1000;
+const LIST_RETRY_MS = 60 * 1000; // after ESPN fails, the old list is used this long before ESPN is asked again
+
+async function loadTeamList(sport, old) {
+  try {
+    const d = await espn(sport, "/teams?limit=1000");
+    const teams = (d?.sports?.[0]?.leagues?.[0]?.teams || [])
+      .map(x => x?.team)
+      .filter(t => t?.id)
+      .map(t => toTeam(sport, t))
+      .sort((a, b) => a.full.localeCompare(b.full));
+    if (!teams.length) throw new Error(`ESPN ${sport} team list was empty`);
+    listCache.set(sport, { at: Date.now(), teams, retryAt: 0 });
+    return { teams, stale: false };
+  } catch (e) {
+    if (!old) throw e;
+    // ESPN is having trouble, but the last list we got is better than none (the teams hardly ever change)
+    console.warn(`[espn] ${sport} team list unavailable, using the saved one:`, e.message);
+    old.retryAt = Date.now() + LIST_RETRY_MS;
+    return { teams: old.teams, stale: true };
+  }
+}
+
+/**
+ * The team list for a league: { teams, stale }. `stale` is true when ESPN couldn't be reached and the saved list
+ * (older than its 6 hours) is being used. Everyone asking at the same moment shares one request to ESPN.
+ */
+export function getTeamList(sport) {
+  if (!isLeague(sport)) return Promise.reject(new Error(`Unknown league ${sport}`));
+  const hit = listCache.get(sport);
+  const now = Date.now();
+  if (hit && now - hit.at < LIST_TTL) return Promise.resolve({ teams: hit.teams, stale: false });
+  if (hit && now < hit.retryAt) return Promise.resolve({ teams: hit.teams, stale: true });
+  let p = listInFlight.get(sport);
+  if (!p) {
+    p = loadTeamList(sport, hit).finally(() => listInFlight.delete(sport)); // also cleared when it fails
+    listInFlight.set(sport, p);
+  }
+  return p;
+}
 
 export async function getTeams(sport) {
-  if (!isLeague(sport)) throw new Error(`Unknown league ${sport}`);
-  const hit = listCache.get(sport);
-  if (hit && Date.now() - hit.at < LIST_TTL) return hit.teams;
-  const d = await espn(sport, "/teams?limit=1000");
-  const teams = (d?.sports?.[0]?.leagues?.[0]?.teams || [])
-    .map(x => x?.team)
-    .filter(t => t?.id)
-    .map(t => toTeam(sport, t))
-    .sort((a, b) => a.full.localeCompare(b.full));
-  if (!teams.length) throw new Error(`ESPN ${sport} team list was empty`);
-  listCache.set(sport, { at: Date.now(), teams });
-  return teams;
+  return (await getTeamList(sport)).teams;
 }
 
 /**

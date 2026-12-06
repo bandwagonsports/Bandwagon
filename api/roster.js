@@ -138,7 +138,7 @@ export const SPEC = [
 ];
 
 export default async function handler(req, res) {
-  if (!(await withinRate(req, res, ip => checkRouteRate("roster", ip), { roster: [] }))) return;
+  if (!(await withinRate(req, res, (ip, o) => checkRouteRate("roster", ip, o), { roster: [] }, SPEC))) return;
   const q = guard(req, res, SPEC, { roster: [] });
   if (!q) return;
   const { teamId, sport: league } = q;

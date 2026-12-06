@@ -336,11 +336,13 @@ test("per-visitor daily Gemini cap: default 20, others unaffected, the site budg
 
   // The site budget saw only the 20 allowed calls: 21 more from others fill a 41-call budget exactly
   process.env.GEMINI_DAILY_LIMIT = "41";
+  process.env.GEMINI_RESERVE_PERCENT = "0"; // (the reserve for new visitors has its own tests)
   try {
     for (let i = 0; i < 21; i++) assert.equal(await limits.takeGeminiCall(`9.9.9.${i}`, day), "ok");
     assert.equal(await limits.takeGeminiCall("9.9.8.1", day), "site");
   } finally {
     delete process.env.GEMINI_DAILY_LIMIT;
+    delete process.env.GEMINI_RESERVE_PERCENT;
   }
   // Next Pacific day: allowed again
   limits.resetBudget();

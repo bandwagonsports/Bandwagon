@@ -11,3 +11,10 @@ playwright-report/
 .env.*
 !.env.example
 .vercel/
+
+# Claude Code local files (settings.local.json etc.): never commit.
+# Only the pinned web-design-guidelines skill folder may be committed.
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/web-design-guidelines/

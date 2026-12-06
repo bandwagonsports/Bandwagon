@@ -68,23 +68,23 @@ Icons come from `lucide-react`.
 
 ### Existing motion (all in `theme.js`)
 
-| Class / keyframe                    | Behavior                                                                     | Where used                                                    |
-| ----------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `.ai` / `su`                        | Fade in + rise 12px, .3s, `forwards`, staggered with inline `animationDelay` | Cards on Home, Roster, Schedule, Water Cooler, Wrap, My Teams |
-| `.sheet`, `.toast`                  | Fade in (`fu`), .25s / .3s                                                   | Sheets, toasts                                                |
-| `.bump` / `bmp`                     | Scale 1 to 1.3 to 1, .5s                                                     | Streak flame in the header when it increments                 |
-| `.pulse` / `pl`                     | Opacity 1 to .4, 1.5s infinite                                               | Loading placeholders                                          |
-| `.spin` / `spin`                    | 360deg rotation, 1s linear infinite                                          | Refresh icon while busy                                       |
-| `transition: all .2s`               | On `.chip`, `.trow`; `box-shadow .2s` on `.av`                               | Press/selected feedback                                       |
-| Inline `transition: width .6s ease` | Streak progress bar                                                          | `StreakDrawer.jsx`                                            |
+| Class / keyframe                    | Behavior                                                                         | Where used                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `.ai` / `su`                        | Fade in + rise 12px, .3s, `forwards`, no delay (a screen's cards enter together) | Cards on Home, Roster, Schedule, Water Cooler, Wrap, My Teams |
+| `.sheet`, `.toast`                  | Fade in (`fu`), .25s / .3s                                                       | Sheets, toasts                                                |
+| `.bump` / `bmp`                     | Scale 1 to 1.3 to 1, .5s                                                         | Streak flame in the header when it increments                 |
+| `.pulse` / `pl`                     | Opacity 1 to .4, 1.5s infinite                                                   | Loading placeholders                                          |
+| `.spin` / `spin`                    | 360deg rotation, 1s linear infinite                                              | Refresh icon while busy                                       |
+| `transition: all .2s`               | On `.chip`, `.trow`; `box-shadow .2s` on `.av`                                   | Press/selected feedback                                       |
+| Inline `transition: width .6s ease` | Streak progress bar                                                              | `StreakDrawer.jsx`                                            |
 
-Reduced motion: one global `@media (prefers-reduced-motion: reduce)` rule sets all animation and transition durations to .01ms, runs animations once, and removes delays and smooth scroll.
+Reduced motion: `.ai`, `.sheet` and `.toast` have their own reduced version, a plain .15s fade with no movement. Everything else falls to one global `@media (prefers-reduced-motion: reduce)` rule that sets animation and transition durations to .01ms, runs animations once, and removes delays and smooth scroll.
 
 ### Known gaps vs. the rules below
 
-- Reduced motion is **removal only** (everything snaps), not a designed reduced version.
+- Reduced motion is **removal only** (everything snaps) for `.av`, `.bump`, `.chip`, `.pulse`, `.spin` and `.trow`; they have no designed reduced version yet.
 - `.chip`/`.trow` use `transition: all`, which should name specific properties.
-- Stagger delays and the streak bar width transition are set with **inline styles**.
+- The streak bar width transition is set with an **inline style**.
 - The whole stylesheet is injected as `<style>{CSS}</style>` in `App.jsx`, and `vercel.json` allows `style-src 'unsafe-inline'`. Removing `unsafe-inline` means moving CSS to a real stylesheet and replacing inline-style animation hooks (use classes or data attributes).
 - Tap targets under 44px: `.icon-btn` 36, `.share-btn` min 32, 38px sheet buttons, 30-32px controls in Roster, Schedule, and Streak drawer.
 - `.pulse` and `.spin` loop forever; fine for a loading state, but they need a reduced variant (see below).

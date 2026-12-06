@@ -12,8 +12,8 @@ export default function MyTeams({ teams, scoresMap, onOpen, onToast, now }) {
       <h1 style={{ fontSize: 26, fontWeight: 900, letterSpacing: -0.5, color: C.cream, marginBottom: 12 }}>My Teams</h1>
       <WeeklyWrap teams={teams} scoresMap={scoresMap} now={now} onToast={onToast} />
       <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 10 }}>
-        {teams.map((x, i) => (
-          <li key={x.key} className="ai" style={{ animationDelay: `${i * 0.05}s` }}>
+        {teams.map(x => (
+          <li key={x.key} className="ai">
             <TeamCard x={x} s={scoresMap[x.key]} onOpen={onOpen} now={now} />
           </li>
         ))}

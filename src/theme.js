@@ -155,5 +155,7 @@ input::placeholder{color:${C.dusty};opacity:.8}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  .ai{animation:fu .15s ease forwards!important}
+  .sheet,.toast{animation:fu .15s ease!important}
 }
 `;

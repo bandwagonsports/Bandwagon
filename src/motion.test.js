@@ -9,14 +9,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CSS } from "./theme";
 
-const BLANKET_ONLY = [".ai", ".av", ".bump", ".chip", ".pulse", ".sheet", ".spin", ".toast", ".trow"];
+const BLANKET_ONLY = [".av", ".bump", ".chip", ".pulse", ".spin", ".trow"];
 
 const INLINE_ALLOWED = {
-  "components/MyTeams.jsx": 1,
-  "components/RosterTab.jsx": 1,
   "components/StreakDrawer.jsx": 1,
-  "components/TeamHome.jsx": 2,
-  "components/WaterCoolerTab.jsx": 1,
 };
 
 // Splits "a{...}b{...@media x{...}}" into [{ head, body }] at the top level only.
@@ -79,6 +75,27 @@ describe("motion guard: CSS", () => {
     );
     const without = [...new Set(animated)].filter(s => !specific.has(s)).sort();
     expect(without).toEqual([...BLANKET_ONLY].sort());
+  });
+
+  it("entrances and sheets reduce to a short, plain fade (no movement)", () => {
+    for (const sel of [".ai", ".sheet", ".toast"]) {
+      const rule = reduceRules.find(r => r.head.split(",").some(s => s.trim() === sel));
+      expect(rule, `${sel} needs its own reduced-motion rule`).toBeTruthy();
+      expect(rule.body, sel).toMatch(/animation:\s*fu\s+\.\d+s/); // the fade-only keyframes
+      expect(rule.body, sel).not.toMatch(/translate|scale|rotate/);
+      expect(rule.body, sel).toMatch(/!important/); // so it beats the global .01ms net
+      const secs = Number(rule.body.match(/animation:\s*fu\s+(\.\d+)s/)[1]);
+      expect(secs, `${sel} reduced fade length`).toBeLessThanOrEqual(0.2);
+    }
+  });
+
+  it("no entrance takes longer than 300ms", () => {
+    const longest = [...clean.matchAll(/animation:\s*[a-z]+\s+(\.?\d*\.?\d+)(m?s)\b/g)]
+      .filter(m => !/infinite/.test(clean.slice(m.index, m.index + 80))) // loops are loading states
+      .map(m => (m[2] === "ms" ? Number(m[1]) : Number(m[1]) * 1000));
+    expect(Math.max(...longest)).toBeLessThanOrEqual(500); // .bump (the streak flame) is the longest, at .5s
+    const entrance = clean.match(/\.ai\{[^}]*animation:\s*su\s+(\.\d+)s/);
+    expect(Number(entrance[1])).toBeLessThanOrEqual(0.3);
   });
 });
 

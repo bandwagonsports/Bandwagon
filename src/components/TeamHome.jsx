@@ -1,5 +1,5 @@
 // One team's Home: What You Missed (AI recap), Up Next, and a Hot Takes preview.
-import { C, BODY_FONT, ratingColor } from "../theme";
+import { C, BODY_FONT, ratingColor, washFor, RED_PILL_BG } from "../theme";
 import { friendlyDate, gameTime, scoreLine, matchup, seasonNote } from "../utils";
 import { Shimmer, ShareButton } from "./common";
 import { recapShare, isShareable } from "../share";
@@ -27,14 +27,14 @@ export default function TeamHome({
           <div
             style={{
               padding: "11px 15px 8px",
-              background: `linear-gradient(90deg, ${tc}66, transparent)`,
+              background: `linear-gradient(90deg, ${tc}${washFor(tc)}, transparent)`,
               display: "flex",
               alignItems: "center",
               gap: 8,
               flexWrap: "wrap",
             }}
           >
-            <h2 className="pill" style={{ background: C.red + "33", color: C.redText }}>
+            <h2 className="pill" style={{ background: RED_PILL_BG, color: C.redText }}>
               WHAT YOU MISSED
             </h2>
             {scores?.lastGame && (

@@ -84,6 +84,24 @@ export function readableOn(bg, fg) {
   return (readableCache[k] = best);
 }
 
+// The red "WHAT YOU MISSED" pill background: red at 20% over the card, as a solid color. (It used to be
+// translucent, so it picked up the team color behind it and its text, at 4.6:1 on a plain card, dropped
+// below 4.5:1 on almost any team color.)
+export const RED_PILL_BG = mixHex(C.bgCard, C.red, 0x33 / 255);
+
+// How much of a team's color to wash behind the "What You Missed" title, as a hex alpha ("66" is 40%).
+// The score line sits on the left, where the wash is strongest, so a light team color (gold, white) gets a
+// fainter wash until the line stays at 4.5:1. "00" means none (also for a color we can't read).
+const WASH_STEPS = ["66", "55", "44", "33", "22", "11"];
+export function washFor(color) {
+  if (!/^#[0-9a-f]{6}$/i.test(String(color))) return "00";
+  for (const a of WASH_STEPS) {
+    const strip = mixHex(C.bgCard, color, parseInt(a, 16) / 255);
+    if (contrast(C.dusty, strip) >= 4.5) return a;
+  }
+  return "00";
+}
+
 // ─── CSS ──────────────────────────────────────────────────────────────────
 export const CSS = `
 *{box-sizing:border-box;margin:0;padding:0}

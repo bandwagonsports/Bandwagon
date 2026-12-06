@@ -68,10 +68,10 @@ export default function StreakDrawer({ streak, checkedIn, onCheckIn, onClose, re
             onClick={onClose}
             aria-label="Close streak panel"
             style={{
-              width: 30,
-              height: 30,
+              width: 44,
+              height: 44,
               flexShrink: 0,
-              borderRadius: 8,
+              borderRadius: 12,
               border: `1px solid ${C.dusty}44`,
               background: C.bgDeep,
               color: C.cream,

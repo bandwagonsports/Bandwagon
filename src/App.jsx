@@ -4,7 +4,7 @@ import { C, CSS, HEAD_FONT } from "./theme";
 import { BADGES, TABS, groupOf } from "./data";
 import { dayKey, refreshAllowed } from "./utils";
 import { loadSaved, saveState, clearSaved, EMPTY, streakToday, streakAfterCheckIn } from "./storage";
-import { fetchWithTimeout, TIMEOUT_MS, RECAP_TIMEOUT_MS } from "./net";
+import { fetchJSONWithTimeout, cancelInFlight, TIMEOUT_MS, RECAP_TIMEOUT_MS } from "./net";
 import { Footer, Toast } from "./components/common";
 import { Header, BottomNav, UpdatedBar } from "./components/Chrome";
 import { SportsScreen, TeamsScreen } from "./components/Onboarding";
@@ -34,6 +34,7 @@ const MEAT_LIMIT = {
   hotTakes: null,
   waterCooler: "Talking points resume tomorrow too.",
 };
+const RECAP_RETRY_MS = 60_000;
 const standIns = [MEAT_FALLBACK, MEAT_OFFLINE, MEAT_LIMIT];
 
 /**
@@ -43,17 +44,22 @@ const standIns = [MEAT_FALLBACK, MEAT_OFFLINE, MEAT_LIMIT];
  * A request that hangs is given up after `ms` and throws too, so the screen never waits forever.
  */
 async function getJSON(url, fresh, ms = TIMEOUT_MS) {
-  const res = await fetchWithTimeout(url, fresh ? { cache: "no-cache" } : undefined, ms);
+  const { res, data } = await fetchJSONWithTimeout(url, fresh ? { cache: "no-cache" } : undefined, ms);
   if (!res.ok) {
     const err = new Error("bad status");
-    if (res.status === 429) err.daily = (await res.json().catch(() => null))?.limit === "daily";
+    if (res.status === 429) err.daily = data?.limit === "daily";
     throw err;
   }
-  const data = await res.json();
   const offline = res.headers.get("X-Bandwagon-Offline") === "1";
   const savedAt = offline ? Date.parse(res.headers.get("Date") || "") || null : null;
-  return { data, offline, savedAt };
+  // Saved copy shown because the server errored (not because there's no connection)
+  const stale = offline && res.headers.get("X-Bandwagon-Stale") === "1";
+  return { data, offline, savedAt, stale };
 }
+
+/** Numbers a request: only the latest one started for `id` may use its answer (see `isLatest`). */
+const begin = (reqs, id) => (reqs.current.latest[id] = ++reqs.current.n);
+const isLatest = (reqs, id, mine) => reqs.current.latest[id] === mine;
 
 /** true/false: is the device online? Updates when the connection drops or comes back. */
 function useOnline() {
@@ -153,20 +159,28 @@ export default function Bandwagon() {
   const meatLoading = !!cur && (!mm || mm.loading);
 
   // ── Loaders (keep old data on screen while refreshing)
+  // Each request takes a number; only the newest request for a team's scores (or recap) may write its
+  // answer, so a slow old answer can't land on top of a newer Refresh.
+  const requests = useRef({ n: 0, latest: {} });
+
   const loadScores = useCallback(async (x, fresh = false) => {
+    const mine = begin(requests, `scores:${x.key}`);
     setScoresMap(m => ({ ...m, [x.key]: { ...m[x.key], loading: true } }));
     try {
-      const { data, offline, savedAt } = await getJSON(`/api/scores?teamId=${x.tid}&sport=${x.sp}`, fresh);
+      const { data, offline, savedAt, stale } = await getJSON(`/api/scores?teamId=${x.tid}&sport=${x.sp}`, fresh);
+      if (!isLatest(requests, `scores:${x.key}`, mine)) return;
       setScoresMap(m => ({
         ...m,
-        [x.key]: { data, error: false, loading: false, offline, at: offline ? savedAt : Date.now() },
+        [x.key]: { data, error: false, loading: false, offline, stale, at: offline ? savedAt : Date.now() },
       }));
     } catch {
+      if (!isLatest(requests, `scores:${x.key}`, mine)) return;
       setScoresMap(m => ({ ...m, [x.key]: { ...m[x.key], error: true, loading: false, at: m[x.key]?.at } }));
     }
   }, []);
 
-  const loadMeat = useCallback(async (x, fresh = false) => {
+  const loadMeat = useCallback(async (x, fresh = false, retried = false) => {
+    const mine = begin(requests, `meat:${x.key}`);
     setMeatMap(m => ({ ...m, [x.key]: { ...m[x.key], loading: true } }));
     let data,
       offline = false;
@@ -176,6 +190,7 @@ export default function Bandwagon() {
       data = navigator.onLine === false ? MEAT_OFFLINE : e?.daily ? MEAT_LIMIT : MEAT_FALLBACK;
       offline = navigator.onLine === false;
     }
+    if (!isLatest(requests, `meat:${x.key}`, mine)) return;
     // Keep a recap already on screen rather than replacing it with a stand-in message
     const standIn = standIns.includes(data);
     setMeatMap(m => ({
@@ -183,7 +198,7 @@ export default function Bandwagon() {
       [x.key]:
         standIn && m[x.key]?.data && !m[x.key].fallback
           ? { ...m[x.key], loading: false }
-          : { data, loading: false, offline, fallback: standIn },
+          : { data, loading: false, offline, fallback: standIn, retried },
     }));
   }, []);
 
@@ -202,11 +217,26 @@ export default function Bandwagon() {
     loadMeat(cur);
   }, [cur, screen, meatMap, loadMeat]);
 
+  // "Recap is warming up. Try again in a minute." is asked for once more by itself after a minute
+  // (once only, so a server that stays down isn't hit over and over). Not for "offline" or "daily limit":
+  // coming back online refreshes by itself, and the limit won't lift for hours.
+  const retryKey = cur?.key;
+  const retryDue = !!retryKey && screen === "app" && mm?.data === MEAT_FALLBACK && !mm.loading && !mm.retried;
+  useEffect(() => {
+    if (!retryDue) return;
+    const id = setTimeout(() => {
+      const x = allTeams.find(t => t.key === retryKey);
+      if (x && navigator.onLine !== false) loadMeat(x, true, true);
+    }, RECAP_RETRY_MS);
+    return () => clearTimeout(id);
+  }, [retryDue, retryKey, allTeams, loadMeat]);
+
   const shown = isAll ? allTeams : cur ? [cur] : [];
   const busy = shown.some(x => scoresMap[x.key]?.loading) || (!!cur && !!mm?.loading && !!mm?.data);
   const updated =
     shown.length && shown.every(x => scoresMap[x.key]?.at) ? Math.min(...shown.map(x => scoresMap[x.key].at)) : null;
-  const offline = !online || shown.some(x => scoresMap[x.key]?.offline);
+  const offline = !online || shown.some(x => scoresMap[x.key]?.offline && !scoresMap[x.key]?.stale);
+  const stale = !offline && shown.some(x => scoresMap[x.key]?.stale);
   // Taps closer together than REFRESH_MIN_MS are ignored (coming back online always refreshes)
   const lastRefresh = useRef(null);
   function refresh(force = false) {
@@ -346,6 +376,10 @@ export default function Bandwagon() {
     if (activeKey === key) setActiveKey(null);
   }
   function clearData() {
+    // Answers still on their way must neither show up nor be saved again: forget them, cancel the requests,
+    // and once those have ended delete the offline copies once more (the service worker may have saved one).
+    requests.current.latest = {};
+    cancelInFlight().then(clearSaved);
     clearSaved();
     setSettingsOpen(false);
     setGroups(EMPTY.groups);
@@ -380,7 +414,9 @@ export default function Bandwagon() {
         </div>
       );
     }
-    const bar = <UpdatedBar at={updated} busy={busy} offline={offline} onRefresh={() => refresh()} now={now} />;
+    const bar = (
+      <UpdatedBar at={updated} busy={busy} offline={offline} stale={stale} onRefresh={() => refresh()} now={now} />
+    );
     if (isAll) {
       if (activeTab === "Home")
         return (

@@ -102,9 +102,10 @@ const SLOW = Symbol("slow");
  * If there's no answer within `ms`, or the network fails, `fallback(failed)` gives the saved copy (or null);
  * `failed` is true when there's no connection at all, false when the network is only slow.
  * With no saved copy, a slow request is simply waited for, and a failed one throws.
+ * isBad(res) (optional): an answer that arrived but is a failure; the saved copy is used instead, if there is one.
  * An answer that arrives after the saved copy was shown is still saved for next time.
  */
-async function withFallback(req, saves, ms, save, fallback) {
+async function withFallback(req, saves, ms, save, fallback, isBad) {
   const live = fetch(req).then(res => ({ res, saving: save(res) }));
   live.catch(() => {}); // a late failure is handled below; don't report it as unhandled
   let timer;
@@ -112,6 +113,11 @@ async function withFallback(req, saves, ms, save, fallback) {
   try {
     const first = await Promise.race([live, slow]);
     if (first !== SLOW) {
+      // The server answered, but with a failure: a saved copy is better than an error (if there is one)
+      if (isBad && isBad(first.res)) {
+        const saved = await fallback(false);
+        if (saved) return saved;
+      }
       if (first.saving) saves.push(first.saving);
       return first.res;
     }
@@ -167,9 +173,11 @@ function api(req, saves) {
       const saved = await (await caches.open(API)).match(req, { ignoreSearch: false });
       if (!saved) return null;
       const headers = new Headers(saved.headers);
-      headers.set("X-Bandwagon-Offline", "1");
+      headers.set("X-Bandwagon-Offline", "1"); // the app says "showing last saved"
+      headers.set("X-Bandwagon-Stale", "1");
       return new Response(saved.body, { status: 200, headers });
     },
+    res => res.status >= 500, // a server error: show the saved copy instead (the next Refresh asks again)
   );
 }
 

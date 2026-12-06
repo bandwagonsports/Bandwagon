@@ -121,6 +121,8 @@ function useLongPress(onLong, ms = 500) {
     bind: arg => ({
       onPointerDown: e => {
         if (e.button !== 0) return;
+        // Taken now: by the time the timer fires, React has emptied e.currentTarget
+        const el = e.currentTarget;
         fired.current = false;
         start.current = { x: e.clientX, y: e.clientY };
         cancel();
@@ -128,7 +130,7 @@ function useLongPress(onLong, ms = 500) {
           fired.current = true;
           timer.current = null;
           if (navigator.vibrate) navigator.vibrate(15);
-          onLong(arg, e.currentTarget);
+          onLong(arg, el);
         }, ms);
       },
       onPointerMove: e => {
@@ -249,7 +251,7 @@ export function BottomNav({ tabs, active, onChange }) {
 }
 
 /** "Updated 3 min ago · Scores via ESPN" + a Refresh button. Offline: "Offline, showing last saved". */
-export function UpdatedBar({ at, busy, offline, onRefresh, now }) {
+export function UpdatedBar({ at, busy, offline, stale, onRefresh, now }) {
   return (
     <div
       style={{
@@ -267,6 +269,11 @@ export function UpdatedBar({ at, busy, offline, onRefresh, now }) {
         <span role="status" style={{ display: "flex", alignItems: "center", gap: 6, color: C.gold, fontWeight: 700 }}>
           <WifiOff size={13} aria-hidden="true" />
           Offline, showing last saved{at ? ` (${timeAgo(at, now)})` : ""}
+        </span>
+      ) : stale ? (
+        // Online, but the server is having trouble: the saved copy is shown (public/sw.js)
+        <span role="status" style={{ color: C.gold, fontWeight: 700 }}>
+          Showing last saved{at ? ` (${timeAgo(at, now)})` : ""}. Server trouble, try Refresh later.
         </span>
       ) : (
         <span>{busy ? "Updating…" : at ? `Updated ${timeAgo(at, now)}` : "Loading…"} · Scores via ESPN</span>

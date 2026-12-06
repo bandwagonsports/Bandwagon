@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { installFakeApi, seedSaved, savedState, pick, freshApp } from "../test/fakeApi";
+import { installFakeApi, seedSaved, savedState, pick, freshApp, reply, scoresFor } from "../test/fakeApi";
 import { dayKey } from "../utils";
 
 let App, caches;
@@ -65,7 +65,7 @@ describe("Clear my data", () => {
     // Nothing left in localStorage, not even an empty record
     expect(localStorage.getItem("bandwagon_v1")).toBeNull();
     // Only the API copies are deleted; the app's own files stay so it still opens offline
-    await waitFor(() => expect(caches.delete).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(caches.delete).toHaveBeenCalledTimes(4)); // cleared, then once more after requests ended
     expect(caches.delete).toHaveBeenCalledWith("bw-api-v3");
     expect(caches.delete).toHaveBeenCalledWith("bw-api-old");
     expect(caches.delete).not.toHaveBeenCalledWith("bw-static-v3");
@@ -88,6 +88,47 @@ describe("Clear my data", () => {
     expect(screen.getByRole("button", { name: /^Streak: 0 days, tap to check in/ })).toBeInTheDocument();
     expect(savedState()).toMatchObject({ groups: ["NBA"], streak: 0, lastCheckIn: null });
     expect(savedState().picks.map(p => p.name)).toEqual(["Lakers"]);
+  });
+
+  it("cancels requests still in flight", async () => {
+    seedFull();
+    const signals = [];
+    installFakeApi({
+      scores: (u, init) => {
+        signals.push(init.signal);
+        return new Promise(() => {});
+      },
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(signals.length).toBe(2));
+    expect(signals.some(s => s.aborted)).toBe(false);
+    await openSettings(user);
+    await user.click(screen.getByRole("button", { name: "Clear my data" }));
+    await user.click(screen.getByRole("button", { name: "Yes, clear it" }));
+    expect(signals.every(s => s.aborted)).toBe(true);
+    // Let the delayed second clean-up finish here, so it can't land in the next test
+    await waitFor(() => expect(caches.delete).toHaveBeenCalledTimes(4));
+  });
+
+  it("deletes the offline copies again once in-flight requests have ended, and ignores their answers", async () => {
+    seedFull();
+    let finish;
+    const late = new Promise(r => (finish = r));
+    installFakeApi({ scores: () => late }); // ignores cancelling, like an answer already on its way back
+    const user = userEvent.setup();
+    render(<App />);
+    await openSettings(user);
+    await user.click(screen.getByRole("button", { name: "Clear my data" }));
+    await user.click(screen.getByRole("button", { name: "Yes, clear it" }));
+    await waitFor(() => expect(caches.delete).toHaveBeenCalledTimes(2));
+    await new Promise(r => setTimeout(r, 700)); // still waiting for the late request: no second clean-up yet
+    expect(caches.delete).toHaveBeenCalledTimes(2);
+
+    finish(reply(scoresFor("Eagles")));
+    await waitFor(() => expect(caches.delete).toHaveBeenCalledTimes(4));
+    expect(screen.getByRole("heading", { name: /pick your\s*sports/i })).toBeInTheDocument();
+    expect(localStorage.getItem("bandwagon_v1")).toBeNull();
   });
 
   it("still works when the browser has no Cache Storage", async () => {

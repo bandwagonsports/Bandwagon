@@ -1,6 +1,6 @@
 // First run: pick sports, pick teams (with search), land in the app. Driven through the whole App.
-import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render, screen, within, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { installFakeApi, reply, savedState, freshApp } from "../test/fakeApi";
 
@@ -185,5 +185,28 @@ describe("No sport to show", () => {
     render(<TeamsScreen groups={[]} picks={[]} step={0} setStep={noop} onToggle={noop} onBack={noop} onDone={noop} />);
     await new Promise(r => setTimeout(r, 20)); // give any fetch a chance to start
     expect(api).not.toHaveBeenCalled();
+  });
+});
+
+describe("A team list that stalls", () => {
+  it("gives up when the headers arrive but the body never does, and offers Try again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      installFakeApi({
+        teams: (u, init) => ({
+          ...reply({ teams: [], failed: [] }),
+          json: () =>
+            new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted")))),
+        }),
+      });
+      render(<App />);
+      fireEvent.click(button("NFL"));
+      fireEvent.click(button("Continue"));
+      await act(async () => vi.advanceTimersByTimeAsync(20_000));
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the teams");
+      expect(button("Try again")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

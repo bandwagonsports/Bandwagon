@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { C, BODY_FONT, HEAD_FONT } from "../theme";
 import { GROUPS, LEAGUE_LABELS } from "../data";
-import { fetchWithTimeout } from "../net";
+import { fetchJSONWithTimeout } from "../net";
 import { TeamMark } from "./common";
 
 /** "Done" in the top corner: back to the app with the teams picked so far. Hidden on first run (onDone not passed). */
@@ -129,9 +129,9 @@ function useTeamList(groupId) {
     }
     let cancelled = false;
     setState({ teams: null, error: false });
-    fetchWithTimeout(`/api/teams?sport=${encodeURIComponent(groupId)}`)
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error("bad status"))))
-      .then(d => {
+    fetchJSONWithTimeout(`/api/teams?sport=${encodeURIComponent(groupId)}`)
+      .then(({ res, data: d }) => {
+        if (!res.ok) throw new Error("bad status");
         if (cancelled) return;
         if (!d.failed?.length) listCache.set(groupId, d.teams); // don't keep a partial list
         setState({ teams: d.teams, error: false });

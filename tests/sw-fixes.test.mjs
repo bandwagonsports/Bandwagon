@@ -561,3 +561,21 @@ test("fix 5: 206 partial, opaque and error answers are never saved", async () =>
     );
   }
 });
+
+test("build: the fonts a stylesheet loads are saved at install too (woff2 only, no duplicates, only /assets/)", async () => {
+  const { fontAssets, installAssets } = await build();
+  const css =
+    "@font-face{src:url(/assets/b-400-AAA.woff2) format(woff2),url(/assets/b-400-AAA.woff) format(woff)}" +
+    '@font-face{src:url("/assets/b-700-BBB.woff2") format("woff2")}' +
+    "@font-face{src:url(/assets/b-400-AAA.woff2)}" +
+    "@font-face{src:url(https://elsewhere.example/x.woff2)}";
+  assert.deepEqual(fontAssets(css), ["/assets/b-400-AAA.woff2", "/assets/b-700-BBB.woff2"]);
+
+  const html =
+    '<script type="module" src="/assets/index-1.js"></script><link rel="stylesheet" href="/assets/index-1.css">';
+  const files = { "/assets/index-1.css": css };
+  assert.deepEqual(
+    installAssets(html, p => files[p]),
+    ["/assets/b-400-AAA.woff2", "/assets/b-700-BBB.woff2", "/assets/index-1.css", "/assets/index-1.js"],
+  );
+});

@@ -200,3 +200,36 @@ test("leaves other sites and non-GET requests alone", async () => {
   assert.equal(await sw.request("https://site.api.espn.com/x"), undefined);
   assert.equal(await sw.request("/api/scores", { method: "POST" }), undefined);
 });
+
+test("API: a server error (500+) is answered with the saved copy, marked offline and stale", async () => {
+  for (const status of [500, 502, 503]) {
+    let mode = "good";
+    const sw = load(async () => (mode === "good" ? json({ v: "good" }) : new Response('{"error":"x"}', { status })));
+    await sw.request("/api/scores?teamId=21&sport=NFL");
+    await settle();
+    mode = "down";
+    const res = await sw.request("/api/scores?teamId=21&sport=NFL");
+    assert.equal(res.status, 200, `status ${status}`);
+    assert.equal(res.headers.get("X-Bandwagon-Offline"), "1");
+    assert.equal(res.headers.get("X-Bandwagon-Stale"), "1");
+    assert.deepEqual(await res.json(), { v: "good" });
+    await settle();
+    // ...and the error didn't replace what was saved
+    mode = "offline";
+    assert.deepEqual(await (await sw.request("/api/scores?teamId=21&sport=NFL")).json(), { v: "good" });
+  }
+});
+
+test("API: a server error with nothing saved passes through; other errors (4xx) always do", async () => {
+  const sw = load(async () => new Response('{"error":"x"}', { status: 503 }));
+  assert.equal((await sw.request("/api/scores?teamId=21&sport=NFL")).status, 503);
+
+  let mode = "good";
+  const sw2 = load(async () => (mode === "good" ? json({ v: "good" }) : new Response("{}", { status: 429 })));
+  await sw2.request("/api/get-meat?teamId=21&sport=NFL");
+  await settle();
+  mode = "limited";
+  const res = await sw2.request("/api/get-meat?teamId=21&sport=NFL");
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get("X-Bandwagon-Offline"), null);
+});

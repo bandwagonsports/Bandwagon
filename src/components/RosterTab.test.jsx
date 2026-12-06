@@ -92,4 +92,22 @@ describe("Roster tab", () => {
       vi.useRealTimers();
     }
   });
+
+  it("gives up on an answer whose body stalls after the headers arrive", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      installFakeApi({
+        roster: (u, init) => ({
+          ...reply(FULL),
+          json: () =>
+            new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted")))),
+        }),
+      });
+      show();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not load roster.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

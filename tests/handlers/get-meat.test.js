@@ -37,11 +37,12 @@ beforeEach(async () => {
 const reload = async () => (api = await loadApi()); // after changing env vars the modules read at load time
 
 describe("success", () => {
-  it("writes the recap from ESPN facts, fact-checks it, and caches it for an hour", async () => {
+  it("writes the recap from ESPN facts, fact-checks it, and caches it until the next game is over (here: the 1 day cap)", async () => {
     const { calls } = fakeUpstream({ espn: ESPN, gemini: [geminiAnswer(RECAP), geminiAnswer(PASS)] });
     const res = await call(api.meat, URL_OK);
     expect(res.statusCode).toBe(200);
-    expect(res.headers["cache-control"]).toBe("s-maxage=3600, stale-while-revalidate=600");
+    // The fixture's next game is 2 days away, so the cache runs to its 1 day maximum (it used to be a flat hour)
+    expect(res.headers["cache-control"]).toBe("s-maxage=86400, stale-while-revalidate=600");
     expect(res.body).toEqual({
       whatYouMissed: RECAP.whatYouMissed,
       hotTakes: RECAP.hotTakes,
@@ -547,7 +548,7 @@ describe("per-visitor daily Gemini cap", () => {
     expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
     const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
     expect(store.get(`local:gemini:ip:${day}:1.2.3.4`)).toBe(2);
-    expect(store.get(`local:gemini:${day}`)).toBe(2);
+    expect(store.get(`gemini:${day}`)).toBe(2); // the site-wide count has no environment prefix (see item 4)
 
     // Another server already counted 20 calls for this visitor today: blocked here too
     store.set(`local:gemini:ip:${day}:5.5.5.5`, 20);
@@ -572,10 +573,11 @@ describe("per-visitor daily Gemini cap", () => {
 
     expect(store.get(`preview:gemini:ip:${day}:1.2.3.4`)).toBe(2);
     expect(store.get(`production:gemini:ip:${day}:1.2.3.4`)).toBe(2);
-    expect(store.get(`production:gemini:${day}`)).toBe(2);
+    // The site-wide count is the one thing shared: previews and production use the same Google key (item 4)
+    expect(store.get(`gemini:${day}`)).toBe(4);
     expect(store.get(`preview:rl:meat:1.2.3.4`)).toBe(2);
     expect(store.get(`production:rl:meat:1.2.3.4`)).toBe(1);
-    expect([...store.keys()].every(k => /^(preview|production):/.test(k))).toBe(true);
+    expect([...store.keys()].filter(k => !/^(preview|production):/.test(k))).toEqual([`gemini:${day}`]);
   });
 });
 

@@ -109,12 +109,24 @@ export function guard(req, res, spec, extra = {}) {
 }
 
 /**
- * Runs a per-visitor rate limit (`check(ip)` → { ok, retryAfter }, from api/_limits.js) before anything else,
- * so even junk requests count. Over the limit: sends the 429 itself and returns false.
+ * True for a request that will really be served: GET, and a query string that passes `spec` in its canonical
+ * form. Junk, 308 redirects, HEAD and other methods are answered cheaply and never need the shared counter.
+ */
+function worthSharedCount(req, spec) {
+  if (req.method && req.method !== "GET" && req.method !== "HEAD") return false; // (a HEAD does the same work)
+  const q = checkQuery(req, spec);
+  return q.ok && !q.redirect;
+}
+
+/**
+ * Runs a per-visitor rate limit (`check(ip, { shared })` → { ok, retryAfter }, from api/_limits.js) before anything
+ * else. Every request counts in this server's memory, so a looping client is cut off even with junk. Only requests
+ * that pass `spec` (see checkQuery) are also counted in the shared Redis counter: junk never costs an Upstash
+ * command. Over the limit: sends the 429 itself and returns false.
  * `extra` is merged into the body (e.g. { roster: [] }) so the answer keeps the shape the app expects.
  */
-export async function withinRate(req, res, check, extra = {}) {
-  const rate = await check(clientIp(req));
+export async function withinRate(req, res, check, extra = {}, spec = null) {
+  const rate = await check(clientIp(req), { shared: !spec || worthSharedCount(req, spec) });
   if (rate.ok) return true;
   res.setHeader("Retry-After", String(rate.retryAfter));
   res.setHeader("Cache-Control", "no-store");

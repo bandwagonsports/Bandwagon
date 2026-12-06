@@ -131,13 +131,15 @@ export function fakeUpstream({ espn = {}, gemini = [], redis } = {}) {
 }
 
 /**
- * A tiny working Upstash for the `redis` option above: handles INCR, EXPIRE, TTL and GET in a pipeline.
+ * A tiny working Upstash for the `redis` option above: handles INCR, DECR, EXPIRE, TTL and GET in a pipeline.
  * `store` holds the counts, so a test can read or preset them.
  */
 export function fakeRedis(store = new Map()) {
   const run = ([cmd, key]) => {
     if (cmd === "INCR") store.set(key, (store.get(key) || 0) + 1);
-    if (cmd === "INCR" || cmd === "GET") return { result: store.has(key) ? String(store.get(key)) : null };
+    if (cmd === "DECR") store.set(key, (store.get(key) || 0) - 1);
+    if (cmd === "INCR" || cmd === "DECR" || cmd === "GET")
+      return { result: store.has(key) ? String(store.get(key)) : null };
     if (cmd === "EXPIRE") return { result: 1 };
     if (cmd === "TTL") return { result: 600 };
     return { error: `ERR unknown command ${cmd}` };

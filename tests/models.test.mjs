@@ -209,10 +209,10 @@ test("primary still overloaded (503) after its retry: backup model makes the rec
   assert.ok(!errors.some(e => /fact check skipped/.test(e)));
 });
 
-test("ordinary server error is not hidden as a model problem", async () => {
+test("a server error (5xx) is treated like 'overloaded' (fallback tried), not reported as a retired model", async () => {
+  // Changed in hardening-4: a 500 used to fail the recap at once; now it gets the same retry and fallback as a 503
   google["gemini-3.5-flash-lite"] = () => geminiErr(500, "Internal error");
-  const res = await recap();
-  assert.equal(res.statusCode, 502);
-  assert.ok(!geminiCalls.includes("gemini-2.5-flash-lite"));
+  await recap();
+  assert.ok(geminiCalls.includes("gemini-2.5-flash-lite"));
   assert.ok(!errors.some(e => /MODEL (UNAVAILABLE|ACCESS DENIED)/.test(e)));
 });

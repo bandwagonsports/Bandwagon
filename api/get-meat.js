@@ -1,6 +1,7 @@
 /**
  * api/get-meat.js — recap content for one team
- * Cached 1 hour (shared by all users). Failures are never cached.
+ * Cached until the next game is over, 1 hour to 1 day (shared by all users); 5 minutes if the fact check was
+ * skipped. Failures are never cached.
  *
  * Scout       — plain code: turns real ESPN results into a fact sheet (no LLM, no hallucination, no tokens)
  * Translator  — Gemini: casual "What You Missed", Hot Takes, Water Cooler (structured JSON output)
@@ -10,7 +11,7 @@
  * Calls run sequentially to respect the free-tier rate limit.
  */
 import { validTeam, getTeamData } from "./_espn.js";
-import { guard, clientIp, PARAMS, unknownTeam } from "./_guard.js";
+import { guard, withinRate, clientIp, PARAMS, unknownTeam } from "./_guard.js";
 import { checkRecapRate, geminiAllowed, takeGeminiCall, secondsUntilNextDay } from "./_limits.js";
 
 // Exactly these params, in this order: /api/get-meat?teamId=21&sport=NFL
@@ -20,7 +21,7 @@ export const SPEC = [
 ];
 
 /**
- * Thrown when a Gemini call isn't allowed (see api/_limits.js). `reason` is "visitor" or "site" (a daily
+ * Thrown when a Gemini call isn't allowed (see api/_limits.js). `reason` is "visitor", "network" or "site" (a daily
  * budget is used up) or "redis" (production without a working shared counter).
  */
 class BudgetError extends Error {
@@ -30,7 +31,9 @@ class BudgetError extends Error {
         ? "Gemini off: shared counter unavailable"
         : reason === "visitor"
           ? "Gemini daily limit for this visitor used up"
-          : "Gemini daily budget used up",
+          : reason === "network"
+            ? "Gemini daily limit for this visitor's network used up"
+            : "Gemini daily budget used up",
     );
     this.reason = reason;
   }
@@ -71,6 +74,7 @@ function generationConfigFor(model, cfg) {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const isServerError = status => status >= 500 && status < 600;
 
 // ── Time limits ──────────────────────────────────────────────────────────────
 // Vercel stops this function after maxDuration (60 s, set for api/get-meat.js in vercel.json).
@@ -182,13 +186,13 @@ async function callGemini(system, prompt, cfg, schema, ctx) {
   const problems = [];
   for (const model of models) {
     let res = await requestModel(model, system, prompt, cfg, schema, ctx);
-    if (res.status === 503 && ctx.deadline - Date.now() - RETRY_PAUSE_MS >= MIN_CALL_MS) {
-      // temporarily overloaded: one short retry on the same model, if there's time
+    if (isServerError(res.status) && ctx.deadline - Date.now() - RETRY_PAUSE_MS >= MIN_CALL_MS) {
+      // overloaded or a hiccup on Google's side (503, 500, 502...): one short retry on the same model, if there's time
       await sleep(RETRY_PAUSE_MS);
       res = await requestModel(model, system, prompt, cfg, schema, ctx);
     }
-    // Too slow, rate limited (429), or still overloaded (503): this model is busy, so try the fallback
-    if (res.timedOut || res.status === 429 || res.status === 503) {
+    // Too slow, rate limited (429), or still failing on Google's side (5xx): this model is busy, so try the fallback
+    if (res.timedOut || res.status === 429 || isServerError(res.status)) {
       const why = res.timedOut ? "timed out" : res.status === 429 ? "rate limited" : "overloaded";
       problems.push(`${model}: ${res.timedOut ? "timeout" : res.status}`);
       console.warn(`[get-meat] ${model} ${why}, trying fallback`);
@@ -438,6 +442,40 @@ export function buildFacts(d, now = new Date()) {
   return { text: lines.join("\n"), hasGames: done.length > 0 };
 }
 
+const GAME_LENGTH_MS = 3 * 3600 * 1000;
+const UNCHECKED_MAX_AGE = 300;
+
+/** Seconds the CDN may keep a recap: until the next game should be over, at least 1 hour and at most 1 day. */
+export function recapMaxAge(games, now = Date.now()) {
+  const next = (games || []).find(g => !g.completed && !g.canceled && g.date);
+  if (!next) return 86400; // nothing scheduled (off season)
+  const start = new Date(next.date).getTime();
+  if (!Number.isFinite(start) || start <= now) return 3600; // on now, or overdue: results may arrive any minute
+  return Math.min(86400, Math.max(3600, Math.round((start + GAME_LENGTH_MS - now) / 1000)));
+}
+
+// ── Recaps this server has already made ─────────────────────────────────────────
+// Kept in memory while the server stays warm. Used only when the shared counter is down (see geminiAllowed in
+// api/_limits.js): then a saved recap is served instead of "unavailable", and no new Gemini call is made.
+const saved = new Map(); // "NFL:21" → { at, body }
+const SAVED_MAX = 100;
+const SAVED_MAX_AGE_MS = 24 * 3600 * 1000;
+
+function remember(sport, teamId, body) {
+  const key = `${sport}:${teamId}`;
+  saved.delete(key);
+  saved.set(key, { at: Date.now(), body });
+  if (saved.size > SAVED_MAX) saved.delete(saved.keys().next().value);
+}
+
+/** Answers with this server's saved recap for the team (a short CDN cache) and returns res, or null if none. */
+function serveSaved(res, sport, teamId) {
+  const hit = saved.get(`${sport}:${teamId}`);
+  if (!hit || Date.now() - hit.at > SAVED_MAX_AGE_MS) return null;
+  res.setHeader("Cache-Control", "s-maxage=300");
+  return res.status(200).json(hit.body);
+}
+
 const unavailable = res => {
   res.setHeader("Cache-Control", "no-store");
   return res.status(502).json({ error: "Recap unavailable." });
@@ -454,13 +492,16 @@ const dailyLimit = res => {
 export default async function handler(req, res) {
   const ip = clientIp(req);
   const ctx = { ip, deadline: Date.now() + RECAP_DEADLINE_MS }; // see "Time limits" above
-  // Per-visitor limit first, so even junk requests count. Recaps the CDN serves from cache never get here.
-  const rate = await checkRecapRate(ip);
-  if (!rate.ok) {
-    res.setHeader("Retry-After", String(rate.retryAfter));
+  if (req.method === "HEAD") {
+    // Headers only, answered before any limit or ESPN/Gemini/Redis work (there's nothing to protect). A bad query
+    // still gets its 400. Never cached: an empty cached answer must not be served to a later GET.
+    if (!guard(req, res, SPEC)) return;
     res.setHeader("Cache-Control", "no-store");
-    return res.status(429).json({ error: "Too many requests. Try again in a few minutes." });
+    return res.status(200).end();
   }
+  // Per-visitor limit first. Junk counts in this server's memory only; valid requests also count in Redis.
+  // Recaps the CDN serves from cache never get here.
+  if (!(await withinRate(req, res, (addr, o) => checkRecapRate(addr, o), {}, SPEC))) return;
   const q = guard(req, res, SPEC);
   if (!q) return;
   const { teamId, sport } = q;
@@ -471,8 +512,11 @@ export default async function handler(req, res) {
   }
   // Before any ESPN work: is a Gemini call allowed at all today, for this visitor and the site?
   const gate = await geminiAllowed(ip);
-  if (gate === "visitor" || gate === "site") return dailyLimit(res);
-  if (gate !== "ok") return unavailable(res); // production without its shared counter: the app shows its fallback
+  if (gate === "visitor" || gate === "network" || gate === "site") return dailyLimit(res);
+  // Production without a working shared counter: the budget can't be checked, so no NEW Gemini call. A recap this
+  // server already made is still served; otherwise the app shows its usual fallback.
+  if (gate === "redis") return serveSaved(res, sport, teamId) || unavailable(res);
+  if (gate !== "ok") return unavailable(res);
 
   try {
     if (!(await validTeam(sport, teamId))) return unknownTeam(res);
@@ -496,6 +540,7 @@ export default async function handler(req, res) {
     let missed = cleanText(draft.whatYouMissed);
     let points = cleanPoints(draft.waterCooler).slice(0, 3);
     let hotTakes = cleanTakes(draft.hotTakes);
+    let factChecked = false;
 
     try {
       const lines = [
@@ -513,6 +558,7 @@ export default async function handler(req, res) {
         ctx,
       );
       ({ missed, points, hotTakes } = applyFixes(checked, { missed, points, hotTakes }));
+      factChecked = true;
     } catch (e) {
       console.error("[get-meat] fact check skipped:", e.message); // keep unchecked text rather than fail
     }
@@ -520,16 +566,23 @@ export default async function handler(req, res) {
     // A recap with nothing usable is an error, so it isn't cached and the app can retry
     if (!missed && !hotTakes.length && !points.length) throw new Error("Gemini recap was empty");
 
-    res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=600");
-    return res.status(200).json({
+    const body = {
       whatYouMissed: missed || "No recent games to recap yet.",
       hotTakes: hotTakes.length ? hotTakes : null,
       // The app shows one talking point per line
       waterCooler: points.length ? points.map(p => `- ${p}`).join("\n") : "Check back after the next game.",
-    });
+    };
+    remember(sport, teamId, body);
+    // Cached until the next game is over (a new result is the only thing that changes a recap): 1 hour to 1 day.
+    // A recap whose fact check was skipped (budget, time, or a bad answer) is only kept 5 minutes, so the next
+    // visitor to ask gets a checked one.
+    const maxAge = factChecked ? recapMaxAge(d.games) : UNCHECKED_MAX_AGE;
+    res.setHeader("Cache-Control", `s-maxage=${maxAge}, stale-while-revalidate=600`);
+    return res.status(200).json(body);
   } catch (err) {
     console.error("[get-meat]", err.message);
     if (err instanceof BudgetError && err.reason !== "redis") return dailyLimit(res);
+    if (err instanceof BudgetError) return serveSaved(res, sport, teamId) || unavailable(res);
     return unavailable(res);
   }
 }

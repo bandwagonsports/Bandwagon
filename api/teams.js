@@ -4,7 +4,7 @@
  * /api/teams?sport=SOCCER  → all supported club leagues together
  * Cached a day: team lists only change between seasons.
  */
-import { SOCCER_LEAGUES, getTeams } from "./_espn.js";
+import { SOCCER_LEAGUES, getTeamList } from "./_espn.js";
 import { guard, withinRate, PARAMS } from "./_guard.js";
 import { checkRouteRate } from "./_limits.js";
 
@@ -12,14 +12,15 @@ import { checkRouteRate } from "./_limits.js";
 export const SPEC = [["sport", PARAMS.leagueOrSoccer]];
 
 export default async function handler(req, res) {
-  if (!(await withinRate(req, res, ip => checkRouteRate("teams", ip), { teams: [] }))) return;
+  if (!(await withinRate(req, res, (ip, o) => checkRouteRate("teams", ip, o), { teams: [] }, SPEC))) return;
   const q = guard(req, res, SPEC, { teams: [] });
   if (!q) return;
   const { sport } = q;
   const codes = sport === "SOCCER" ? SOCCER_LEAGUES : [sport];
 
-  const results = await Promise.allSettled(codes.map(getTeams));
-  const teams = results.flatMap(r => (r.status === "fulfilled" ? r.value : []));
+  const results = await Promise.allSettled(codes.map(getTeamList));
+  const teams = results.flatMap(r => (r.status === "fulfilled" ? r.value.teams : []));
+  const stale = results.some(r => r.status === "fulfilled" && r.value.stale);
   const failed = codes.filter((_, i) => results[i].status === "rejected");
   failed.forEach(c => console.error("[teams]", c, results[codes.indexOf(c)].reason?.message));
 
@@ -29,7 +30,11 @@ export default async function handler(req, res) {
   }
   // A partial list (some leagues failed) is only cached briefly so the gaps fill in soon, and marked
   // so the offline helper (public/sw.js) doesn't let it replace a full saved list
-  res.setHeader("Cache-Control", failed.length ? "s-maxage=300" : "s-maxage=86400, stale-while-revalidate=86400");
+  // A list that is the expired copy (ESPN couldn't be reached) is kept just as briefly, so the fresh one replaces it soon
+  res.setHeader(
+    "Cache-Control",
+    failed.length || stale ? "s-maxage=300" : "s-maxage=86400, stale-while-revalidate=86400",
+  );
   if (failed.length) res.setHeader("X-Bandwagon-Partial", "1");
   return res.status(200).json({ teams, failed });
 }

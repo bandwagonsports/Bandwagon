@@ -39,7 +39,6 @@ export default function WaterCoolerTab({ team, meat, meatLoading, onToast }) {
               padding: 16,
               border: `1px solid ${C.dusty}22`,
               borderLeft: `4px solid ${ratingColor(item.rating)}`,
-              animationDelay: `${i * 0.06}s`,
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 7 }}>

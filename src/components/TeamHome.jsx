@@ -67,7 +67,7 @@ export default function TeamHome({
       </div>
 
       {/* Up Next */}
-      <div className="ai" style={{ marginBottom: 12, animationDelay: ".07s" }}>
+      <div className="ai" style={{ marginBottom: 12 }}>
         <div className="card" style={{ border: `1px solid ${C.dusty}22` }}>
           <div style={{ padding: "11px 15px 7px" }}>
             <h2 className="pill" style={{ background: C.blue + "33", color: C.blueText }}>
@@ -127,7 +127,7 @@ export default function TeamHome({
 
       {/* Hot Takes preview — links to Water Cooler */}
       {meat?.hotTakes && (
-        <div className="ai" style={{ marginBottom: 12, animationDelay: ".14s" }}>
+        <div className="ai" style={{ marginBottom: 12 }}>
           <div className="card" style={{ border: `1px solid ${C.dusty}22` }}>
             <div
               style={{

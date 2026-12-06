@@ -101,7 +101,6 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
         border: `1px solid ${C.dusty}22`,
         cursor: "pointer",
         color: C.cream,
-        animationDelay: `${Math.min(pi, 10) * 0.03}s`,
       }}
     >
       <span

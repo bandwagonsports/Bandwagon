@@ -13,8 +13,13 @@ playwright-report/
 .vercel/
 
 # Claude Code local files (settings.local.json etc.): never commit.
-# Only the pinned web-design-guidelines skill folder may be committed.
+# Only project-level config may be committed: settings.json, hooks, agents and two skills.
+# settings.local.json and .claude/allow-main (the main-branch guard's off switch) stay ignored.
 .claude/*
+!.claude/settings.json
+!.claude/hooks/
+!.claude/agents/
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/web-design-guidelines/
+!.claude/skills/done-check/

@@ -118,6 +118,7 @@ export default function Bandwagon() {
   const streakBtnRef = useRef(null);
   const settingsBtnRef = useRef(null);
   const manageReturnRef = useRef(null); // where focus goes when the "Your teams" panel closes
+  const mainRef = useRef(null);
 
   // ── Persist picks + streak
   useEffect(() => {
@@ -300,15 +301,23 @@ export default function Bandwagon() {
     setActiveKey(key);
     setStreakOpen(false);
   }
+  // The content changed under the user's finger (a tab, or a team chosen from the page itself): move
+  // keyboard focus to the page, so the next Tab starts at the new content. Without this focus stays on a
+  // nav button that sits after the content, or is lost when the button it was on disappears.
+  function focusMain() {
+    mainRef.current?.focus({ preventScroll: true });
+  }
   function openTeamHome(key) {
     pickTeam(key);
     setActiveTab("Home");
     window.scrollTo(0, 0);
+    focusMain();
   }
   function changeTab(tab) {
     setActiveTab(tab);
     setStreakOpen(false);
     window.scrollTo(0, 0);
+    focusMain();
   }
 
   // ── Onboarding / settings actions
@@ -436,7 +445,10 @@ export default function Bandwagon() {
         <PickTeam
           teams={allTeams}
           what={activeTab === "Roster" ? "roster" : "hot takes and talking points"}
-          onPick={pickTeam}
+          onPick={key => {
+            pickTeam(key);
+            focusMain(); // the "Pick a team" button that was focused is about to disappear
+          }}
         />
       );
     }
@@ -549,7 +561,9 @@ export default function Bandwagon() {
             onAdd={addTeams}
             onManage={openManage}
           />
-          <main style={{ flex: 1, padding: "14px 16px 28px" }}>{content()}</main>
+          <main ref={mainRef} tabIndex={-1} style={{ flex: 1, padding: "14px 16px 28px" }}>
+            {content()}
+          </main>
           <BottomNav tabs={TABS} active={activeTab} onChange={changeTab} />
           {streakOpen && (
             <StreakDrawer

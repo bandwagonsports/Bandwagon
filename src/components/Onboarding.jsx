@@ -270,7 +270,8 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
         <div
           role="group"
           aria-label="League"
-          style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10, marginBottom: 2 }}
+          // Padding (cancelled by the negative margin) leaves room for the 5px focus ring
+          style={{ display: "flex", gap: 6, overflowX: "auto", padding: "6px 6px 10px", margin: "-6px -6px 2px" }}
         >
           {group.leagues.map(l => (
             <button
@@ -297,7 +298,8 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
         </div>
       )}
 
-      <div style={{ overflowY: "auto", maxHeight: "52vh", flex: 1 }}>
+      {/* Padding (cancelled by the negative margin) leaves room for the 5px focus ring on the rows */}
+      <div style={{ overflowY: "auto", maxHeight: "52vh", flex: 1, padding: 6, margin: -6 }}>
         {error && (
           <div className="card" style={{ padding: 16, textAlign: "center", border: `1px solid ${C.red}44` }}>
             <p role="alert" style={{ fontSize: 13, color: C.redText, fontFamily: BODY_FONT, marginBottom: 10 }}>

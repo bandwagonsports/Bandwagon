@@ -155,7 +155,16 @@ function TeamSwitcher({ teams, curKey, onPick, onAdd, onManage }) {
     <div
       role="group"
       aria-label="Your teams"
-      style={{ display: "flex", gap: 6, overflowX: "auto", padding: "4px 2px 2px", position: "relative" }}
+      // Padding (cancelled by the negative margin, so nothing moves) leaves room for the 5px focus ring,
+      // which a scrolling container would otherwise clip.
+      style={{
+        display: "flex",
+        gap: 6,
+        overflowX: "auto",
+        padding: "8px 6px 8px",
+        margin: "-4px -4px -6px",
+        position: "relative",
+      }}
     >
       {multi && (
         <button className="av-btn" onClick={() => onPick("all")} aria-pressed={curKey === "all"}>

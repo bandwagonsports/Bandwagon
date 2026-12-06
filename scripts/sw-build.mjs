@@ -30,6 +30,21 @@ export function injectBuildInfo(code, { version, assets }) {
 export const ownAssets = html =>
   [...new Set([...html.matchAll(/\s(?:src|href)="(\/assets\/[^"]+)"/g)].map(m => m[1]))].sort();
 
+/** The fonts a stylesheet loads: its .woff2 files (every browser the app supports uses woff2, so .woff is skipped). */
+export const fontAssets = css =>
+  [...new Set([...css.matchAll(/url\(\s*["']?(\/assets\/[^)"']+\.woff2)["']?\s*\)/g)].map(m => m[1]))].sort();
+
+/**
+ * Everything saved at install: index.html's own JS/CSS, plus the fonts those stylesheets load. Without the
+ * fonts, an update would delete the old build's saved fonts and the text would show in a fallback face
+ * until the next online visit. `readText(path)` returns a build file's text (e.g. "/assets/index-X.css").
+ */
+export function installAssets(html, readText) {
+  const own = ownAssets(html);
+  const fonts = own.filter(a => a.endsWith(".css")).flatMap(a => fontAssets(readText(a)));
+  return [...new Set([...own, ...fonts])].sort();
+}
+
 /** Read the BUILD line back out of a built sw.js (used by scripts/check-build.mjs). Throws if not filled in. */
 export function readBuildInfo(code) {
   const m = code.match(/^const BUILD = (\{.*\}); \/\/ __BW_BUILD__ filled in/m);
@@ -50,7 +65,7 @@ export function swBuildPlugin() {
       const swFile = path.join(outDir, "sw.js");
       const htmlFile = path.join(outDir, "index.html");
       if (!existsSync(swFile)) throw new Error(`sw-build: ${swFile} is missing (public/sw.js not copied?)`);
-      const assets = ownAssets(readFileSync(htmlFile, "utf8"));
+      const assets = installAssets(readFileSync(htmlFile, "utf8"), p => readFileSync(path.join(outDir, p), "utf8"));
       if (!assets.length) throw new Error("sw-build: build/index.html loads no /assets/ files");
       const missing = assets.filter(a => !existsSync(path.join(outDir, a)));
       if (missing.length) throw new Error(`sw-build: files in index.html but not in the build: ${missing.join(", ")}`);

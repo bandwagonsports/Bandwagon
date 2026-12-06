@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { C, BODY_FONT, HEAD_FONT, readableOn } from "../theme";
 import { sportLabel, isSoccer } from "../data";
-import { fetchWithTimeout } from "../net";
+import { fetchJSONWithTimeout } from "../net";
 import { useDialog } from "./common";
 
 const cache = new Map(); // "NFL:21" -> full roster response, kept while the page is open
@@ -32,9 +32,8 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
     setError(null);
     (async () => {
       try {
-        const res = await fetchWithTimeout(`/api/roster?teamId=${team.id}&sport=${sport}`);
+        const { res, data: json } = await fetchJSONWithTimeout(`/api/roster?teamId=${team.id}&sport=${sport}`);
         if (!res.ok) throw new Error("bad status");
-        const json = await res.json();
         // Keep only a full, fresh roster for the rest of the visit. An empty one (ESPN having a bad moment,
         // marked X-Bandwagon-Partial) or the offline saved copy is shown, but asked for again next time.
         const complete =

@@ -160,9 +160,9 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
                   }}
                   aria-label={label}
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 9,
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
                     border: `1px solid ${C.dusty}33`,
                     background: C.bgCard,
                     color: C.cream,

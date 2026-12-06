@@ -103,7 +103,7 @@ input::placeholder{color:${C.dusty};opacity:.8}
 .trow{display:flex;width:100%;text-align:left;align-items:center;padding:13px 14px;border-radius:12px;cursor:pointer;border:2px solid ${C.dusty}33;background:${C.bgCard};margin-bottom:8px;transition:all .2s;position:relative;overflow:hidden;font-family:${HEAD_FONT}}
 .trow::after{content:'';position:absolute;inset:0;background:${GRAIN};pointer-events:none}
 .cal-cell{width:100%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;cursor:pointer;padding:0}
-.icon-btn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:18px;border:1px solid ${C.dusty}44;background:${C.bgCard};color:${C.cream};cursor:pointer;flex-shrink:0}
+.icon-btn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:22px;border:1px solid ${C.dusty}44;background:${C.bgCard};color:${C.cream};cursor:pointer;flex-shrink:0}
 .av-btn{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:none;cursor:pointer;flex-shrink:0;width:62px;padding:2px 0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x}
 .av{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;font-size:12px;font-weight:900;font-family:${HEAD_FONT};transition:box-shadow .2s}
 .av-label{font-size:12px;font-weight:700;font-family:${BODY_FONT};max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -117,7 +117,7 @@ input::placeholder{color:${C.dusty};opacity:.8}
 .sheet h3{font-size:11px;font-weight:800;color:${C.dusty};letter-spacing:1px;margin:20px 0 8px;font-family:${BODY_FONT}}
 .sheet p{font-size:13px;line-height:1.55;color:${C.dusty};font-family:${BODY_FONT}}
 .sheet a{color:${C.gold}}
-.btn{padding:11px 16px;border-radius:11px;border:none;cursor:pointer;font-family:${HEAD_FONT};font-size:15px;font-weight:800}
+.btn{min-height:44px;padding:11px 16px;border-radius:11px;border:none;cursor:pointer;font-family:${HEAD_FONT};font-size:15px;font-weight:800}
 .toast-region{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));z-index:120;width:calc(100% - 32px);max-width:398px;pointer-events:none}
 .toast{background:#2a2100;border:1px solid ${C.gold}88;color:${C.gold};padding:12px 14px;border-radius:12px;font-weight:800;font-size:16px;text-align:center;box-shadow:0 6px 30px #000c;animation:su .3s ease}
 .footer{padding:22px 20px 28px;border-top:1px solid ${C.dusty}22;text-align:center;font-family:${BODY_FONT};font-size:11px;line-height:1.6;color:${C.dusty}}

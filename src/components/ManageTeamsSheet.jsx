@@ -37,7 +37,7 @@ export default function ManageTeamsSheet({ teams, highlightKey, onMove, onRemove
       onClick={() => {
         if (!disabled) onClick();
       }}
-      style={{ width: 38, height: 38, opacity: disabled ? 0.3 : 1, cursor: disabled ? "default" : "pointer" }}
+      style={{ opacity: disabled ? 0.3 : 1, cursor: disabled ? "default" : "pointer" }}
     >
       <Icon size={18} aria-hidden="true" />
     </button>
@@ -79,8 +79,8 @@ export default function ManageTeamsSheet({ teams, highlightKey, onMove, onRemove
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: 8,
-                  padding: "8px 10px",
+                  gap: 6,
+                  padding: "8px 8px",
                   marginBottom: 6,
                   borderRadius: 12,
                   background: C.bgDeep,
@@ -89,6 +89,7 @@ export default function ManageTeamsSheet({ teams, highlightKey, onMove, onRemove
               >
                 <TeamMark t={x.t} size={34} />
                 <span style={{ flex: 1, minWidth: 0 }}>
+                  {/* Up to two lines, so the 44px buttons beside it don't squeeze the name on a 360px phone */}
                   <span
                     className="blk"
                     style={{
@@ -96,8 +97,10 @@ export default function ManageTeamsSheet({ teams, highlightKey, onMove, onRemove
                       fontWeight: 800,
                       color: C.cream,
                       overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
+                      display: "-webkit-box",
+                      WebkitBoxOrient: "vertical",
+                      WebkitLineClamp: 2,
+                      overflowWrap: "anywhere",
                     }}
                   >
                     {name}
@@ -117,8 +120,6 @@ export default function ManageTeamsSheet({ teams, highlightKey, onMove, onRemove
                     if (!only) remove(x.key, i);
                   }}
                   style={{
-                    width: 38,
-                    height: 38,
                     color: C.redText,
                     opacity: only ? 0.3 : 1,
                     cursor: only ? "default" : "pointer",

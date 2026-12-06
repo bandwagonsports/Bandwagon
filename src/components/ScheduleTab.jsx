@@ -1,12 +1,31 @@
 // Schedule: one team's record + month calendar, or (for "All") a combined list of recent and upcoming games.
 import { useMemo, useState } from "react";
-import { List, CalendarDays } from "lucide-react";
+import { List, CalendarDays, Check, X } from "lucide-react";
 import { C, BODY_FONT, readableOn } from "../theme";
 import { sportLabel } from "../data";
 import { dayKey, daysFrom, friendlyDate, gameWhen, gameTime, scoreLine, matchup, resultLetter } from "../utils";
 import { Shimmer, TeamMark, teamAbbr } from "./common";
 
 let lastView = "list"; // remembered across team switches while the page is open
+
+/**
+ * Calendar marker for a game. The shape says the result, so it never depends on color alone:
+ * check = win, cross = loss, empty ring = upcoming, filled dot = draw. Decorative: the day button's
+ * label already says it in words.
+ */
+function Mark({ kind }) {
+  const box = { display: "flex", alignItems: "center", justifyContent: "center", width: 10, height: 10, marginTop: 2 };
+  return (
+    <span aria-hidden="true" data-mark={kind} style={box}>
+      {kind === "win" && <Check size={10} strokeWidth={4} color={C.green} />}
+      {kind === "loss" && <X size={10} strokeWidth={4} color={C.red} />}
+      {kind === "upcoming" && (
+        <span style={{ width: 8, height: 8, borderRadius: "50%", border: `2px solid ${C.blue}` }} />
+      )}
+      {kind === "draw" && <span style={{ width: 6, height: 6, borderRadius: "50%", background: C.gold }} />}
+    </span>
+  );
+}
 
 export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, scoresError, now }) {
   const [view, setView] = useState(lastView);
@@ -197,15 +216,15 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
                 const key = dayKey(new Date(viewDate.getFullYear(), viewDate.getMonth(), day));
                 const isT = key === todayKey;
                 const game = gamesByDay[key];
-                const dotColor = !game
+                const markKind = !game
                   ? null
                   : !game.completed
-                    ? C.blue
+                    ? "upcoming"
                     : game.result === "W"
-                      ? C.green
+                      ? "win"
                       : game.result === "L"
-                        ? C.red
-                        : C.gold;
+                        ? "loss"
+                        : "draw";
                 const dayLabel = [
                   `${monthStr} ${day}`,
                   isT ? "today" : null,
@@ -241,25 +260,19 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
                     >
                       {day}
                     </span>
-                    {dotColor && (
-                      <span
-                        aria-hidden="true"
-                        className="blk"
-                        style={{ marginTop: 2, width: 6, height: 6, borderRadius: "50%", background: dotColor }}
-                      />
-                    )}
+                    {markKind && <Mark kind={markKind} />}
                   </button>
                 );
               })}
             </div>
             <div aria-hidden="true" style={{ display: "flex", gap: 14, marginTop: 12, justifyContent: "center" }}>
               {[
-                [C.green, "Win"],
-                [C.red, "Loss"],
-                [C.blue, "Upcoming"],
-              ].map(([col, l]) => (
+                ["win", "Win"],
+                ["loss", "Loss"],
+                ["upcoming", "Upcoming"],
+              ].map(([kind, l]) => (
                 <div key={l} style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                  <div style={{ width: 7, height: 7, borderRadius: "50%", background: col }} />
+                  <Mark kind={kind} />
                   <span style={small}>{l}</span>
                 </div>
               ))}

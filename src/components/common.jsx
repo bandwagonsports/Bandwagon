@@ -56,7 +56,7 @@ export function TeamMark({ t, size = 40, square = false, style }) {
 export function Footer() {
   return (
     <footer className="footer">
-      <p>Not affiliated with or endorsed by the NFL, NBA, MLB, NHL, FIFA, or ESPN.</p>
+      <p>Not affiliated with or endorsed by any team, league, ESPN or Google.</p>
       <p>Recaps and hot takes are AI-generated and may contain errors.</p>
       <nav aria-label="Footer">
         <a href={`mailto:${CONTACT_EMAIL}`}>Contact</a>

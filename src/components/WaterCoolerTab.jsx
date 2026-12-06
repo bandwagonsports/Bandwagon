@@ -121,7 +121,7 @@ export default function WaterCoolerTab({ team, meat, meatLoading, onToast }) {
           🔄
         </span>
         <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT }}>
-          AI recaps refresh every hour. Check in daily to keep your streak alive.
+          Recaps update after games. Check in daily to keep your streak alive.
         </div>
       </div>
     </div>

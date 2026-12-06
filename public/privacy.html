@@ -11,7 +11,7 @@
     <main>
       <a class="back" href="/">&larr; Back to Bandwagon</a>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: December 4, 2026</p>
+      <p class="updated">Last updated: December 5, 2026</p>
 
       <p>
         Bandwagon is a sports catch-up app at bandwagon.news. This page explains what information the app uses and why.
@@ -56,11 +56,36 @@
       </ul>
       <p>No information about you is included in those requests.</p>
 
+      <h2>Rate limits and your IP address</h2>
+      <p>
+        To stop abuse and keep our AI and data costs under control, our server limits how many requests one visitor can
+        make. To do that it uses your IP address, which your device sends with every request. It does not store the
+        address in a table or tie it to a name, but the address (or part of it) becomes part of the name of a counter
+        that is saved in Upstash Redis, a hosted database service. Each counter holds only a number.
+      </p>
+      <ul>
+        <li>
+          <strong>Request counters</strong> use your full IPv4 address, or the first half (the /64 network) of an IPv6
+          address, and last 10 minutes.
+        </li>
+        <li>
+          <strong>Daily AI-use counters</strong> use the same address, plus a wider network prefix: the first three
+          parts of an IPv4 address (a /24 network) or the first three groups of an IPv6 address (a /48 network). They
+          are kept for up to 2 days.
+        </li>
+        <li>The counters do not record which teams you look at, and they are not used for advertising or profiling.</li>
+      </ul>
+      <p>
+        Counters delete themselves when their time is up. Our server also keeps short-lived counts in its own memory for
+        the same purpose, which is cleared whenever that server restarts. See
+        <a href="https://upstash.com/trust/privacy.pdf">Upstash's privacy policy</a> for how Upstash handles data.
+      </p>
+
       <h2>Hosting</h2>
       <p>
-        Bandwagon is hosted by Vercel. Like most web hosts, Vercel may keep standard technical logs, such as IP
-        addresses and browser type, to run and protect the service. See
-        <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a> for details.
+        Bandwagon is hosted by Vercel. Like most web hosts, Vercel may keep standard technical request logs, such as IP
+        addresses, the page requested and browser type, to run and protect the service. We don't control how long Vercel
+        keeps them. See <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a> for details.
       </p>
 
       <h2>Email</h2>

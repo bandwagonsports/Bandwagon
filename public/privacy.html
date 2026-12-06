@@ -27,16 +27,18 @@
 
       <h2>What stays on your device</h2>
       <p>
-        Your chosen sports and teams and your check-in streak are saved in your browser's local storage on your own
-        device. They are not sent to us to be stored.
+        Your chosen sports and teams, your check-in streak and the date of your last check-in are saved in your
+        browser's local storage on your own device. They are not sent to us to be stored.
       </p>
       <p>
         So the app still opens without a connection, your browser also keeps a copy of the app and of the last scores,
-        schedules and recaps it loaded. These copies stay on your device too.
+        schedules, rosters, team lists and recaps it loaded. These copies stay on your device too.
       </p>
       <p>
-        To delete all of it, use <strong>Settings &rarr; Clear my data</strong> in the app, or clear this site's data in
-        your browser settings.
+        <strong>Settings &rarr; Clear my data</strong> in the app removes your saved teams, streak and last check-in
+        date (the <code>bandwagon_v1</code> entry) and the saved scores, schedules, rosters, team lists and recaps. The
+        app's own files may stay in your browser. They hold no personal data. To remove everything, clear this site's
+        data in your browser settings.
       </p>
 
       <h2>Sharing</h2>
@@ -52,8 +54,12 @@
       </p>
       <ul>
         <li>gets schedules, scores and rosters from ESPN's public sports data, and</li>
-        <li>for recaps and hot takes, sends that team's game facts to Google's Gemini AI service to write the text.</li>
+        <li>
+          sends that team's game facts to Google's Gemini AI service, which writes the recaps: "What you missed", hot
+          takes and talking points. Gemini is then called a second time to fact-check what it wrote.
+        </li>
       </ul>
+      <p>A second AI pass checks recaps against the scores. If that pass fails, the recap is shown unchecked.</p>
       <p>No information about you is included in those requests.</p>
 
       <h2>Rate limits and your IP address</h2>
@@ -84,8 +90,9 @@
       <h2>Hosting</h2>
       <p>
         Bandwagon is hosted by Vercel. Like most web hosts, Vercel may keep standard technical request logs, such as IP
-        addresses, the page requested and browser type, to run and protect the service. We don't control how long Vercel
-        keeps them. See <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a> for details.
+        addresses, the page requested (which can include the team ID in the address) and browser type, to run and
+        protect the service. We don't control how long Vercel keeps them. See
+        <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a> for details.
       </p>
 
       <h2>Email</h2>

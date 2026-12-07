@@ -137,12 +137,14 @@ describe("server trouble with a saved copy", () => {
       scores: () =>
         reply(scoresFor("Eagles"), {
           offline: true,
-          date: Date.now() - 10 * 60000,
+          // Half a minute past 10: the app reads the clock before this answer, and ages are rounded down,
+          // so exactly 10 minutes could show as "9 min ago" on a slow machine
+          date: Date.now() - 10.5 * 60000,
           headers: { "X-Bandwagon-Stale": "1" },
         }),
     });
     render(<App />);
-    expect(await screen.findByText(/^Showing last saved \((10|11) min ago\)\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Showing last saved \(10 min ago\)\./)).toBeInTheDocument();
     expect(screen.queryByText(/Offline/)).not.toBeInTheDocument();
     expect(screen.getByText("vs Eagles Next Opponent")).toBeInTheDocument();
   });

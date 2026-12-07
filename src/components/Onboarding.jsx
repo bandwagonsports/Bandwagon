@@ -7,6 +7,15 @@ import { GROUPS, LEAGUE_LABELS } from "../data";
 import { fetchJSONWithTimeout } from "../net";
 import { TeamMark } from "./common";
 
+// Keeps the setup screens clear of the notch and rounded edges (the bottom, below the footer, is in App.jsx).
+// max() rather than adding the inset, so phones without a notch look the same.
+const screenPadding = (top, bottom) => ({
+  paddingTop: `max(${top}px, calc(env(safe-area-inset-top) + 16px))`,
+  paddingRight: "max(22px, env(safe-area-inset-right))",
+  paddingBottom: bottom,
+  paddingLeft: "max(22px, env(safe-area-inset-left))",
+});
+
 /** "Done" in the top corner: back to the app with the teams picked so far. Hidden on first run (onDone not passed). */
 function DoneButton({ onDone }) {
   if (!onDone) return null;
@@ -34,7 +43,7 @@ function DoneButton({ onDone }) {
 export function SportsScreen({ groups, onToggle, onContinue, onDone }) {
   const n = groups.length;
   return (
-    <main style={{ padding: "60px 22px 40px", flex: 1, display: "flex", flexDirection: "column" }}>
+    <main style={{ ...screenPadding(60, 40), flex: 1, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 14 }}>
         <span className="pill" style={{ background: C.gold, color: C.midnight }}>
           BANDWAGON
@@ -173,7 +182,7 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
 
   if (!group) return null;
   return (
-    <main style={{ padding: "48px 22px 32px", flex: 1, display: "flex", flexDirection: "column" }}>
+    <main style={{ ...screenPadding(48, 32), flex: 1, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
         <button
           onClick={onBack}

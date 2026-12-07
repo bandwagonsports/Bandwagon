@@ -23,11 +23,13 @@ export default function StreakDrawer({ streak, checkedIn, onCheckIn, onClose, re
         aria-labelledby="streak-title"
         style={{
           position: "fixed",
-          top: 64,
-          right: "max(12px, calc(50% - 203px))",
+          // The header grows by the top inset, so the panel moves down with it
+          top: "calc(64px + env(safe-area-inset-top))",
+          right: "max(calc(12px + env(safe-area-inset-right)), calc(50% - 203px))",
           zIndex: 100,
           width: 290,
-          maxHeight: "calc(100vh - 150px)",
+          maxWidth: "calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))",
+          maxHeight: "calc(100vh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom))",
           overflowY: "auto",
           background: C.bgCard,
           border: `1px solid ${C.dusty}33`,

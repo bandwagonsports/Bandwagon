@@ -1,15 +1,14 @@
 // Motion guard (see DESIGN.md, "UX and motion principles").
 // 1. The stylesheet must keep a global prefers-reduced-motion safety net.
-// 2. Every selector that animates or transitions needs its OWN reduced-motion override, except the
-//    ones listed in BLANKET_ONLY (known gaps). That list may only shrink: adding a new animation
-//    without an override fails, and fixing a listed one fails until you remove it from the list.
+// 2. Every selector that animates or transitions needs its OWN reduced-motion override. BLANKET_ONLY
+//    lists the known gaps. It is empty now and should stay that way.
 // 3. No NEW inline-style animation/transition (we plan to drop 'unsafe-inline' from the CSP).
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CSS } from "./theme";
 
-const BLANKET_ONLY = [".av", ".bump", ".chip", ".pulse", ".spin", ".trow"];
+const BLANKET_ONLY = [];
 
 const INLINE_ALLOWED = {
   "components/StreakDrawer.jsx": 1,
@@ -87,6 +86,20 @@ describe("motion guard: CSS", () => {
       const secs = Number(rule.body.match(/animation:\s*fu\s+(\.\d+)s/)[1]);
       expect(secs, `${sel} reduced fade length`).toBeLessThanOrEqual(0.2);
     }
+  });
+
+  const reducedBody = sel =>
+    reduceRules.find(r => r.head.split(",").some(s => s.trim() === sel) && MOTION.test(r.body))?.body;
+
+  it.each([
+    [".chip", "transition:color .15s ease,background-color .15s ease,border-color .15s ease!important"],
+    [".trow", "transition:color .15s ease,background-color .15s ease,border-color .15s ease!important"],
+    [".av", "transition:box-shadow .15s ease!important"],
+    [".bump", "animation:fu .2s ease!important"], // a fade instead of growing
+    [".pulse", "animation:none!important"], // loops stand still
+    [".spin", "animation:none!important"],
+  ])("%s has a reduced version with no movement or looping", (sel, rule) => {
+    expect(reducedBody(sel)?.trim()).toBe(rule);
   });
 
   it("no entrance takes longer than 300ms", () => {

@@ -111,13 +111,13 @@ describe("Removing", () => {
 });
 
 describe("Adding", () => {
-  it("+ Add goes to the team picker and the new team joins the end of the bar", async () => {
+  it("+ Add goes through the sport picker and the new team joins the end of the bar", async () => {
     three();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("button", { name: "Add teams" }));
-    // Straight to the first chosen sport's list, with the current picks shown as picked
-    expect(screen.getByRole("heading", { name: /NFL/ })).toBeInTheDocument();
+    // Sport first, then its list with the current picks shown as picked
+    await user.click(screen.getByRole("button", { name: /^NFL/ }));
     expect(await screen.findByRole("button", { name: /^Philadelphia Eagles/ })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: /^Kansas City Chiefs/ }));
     await user.click(screen.getByRole("button", { name: "Done" }));
@@ -132,6 +132,8 @@ describe("Adding", () => {
     const dialog = await openManage(user);
     await user.click(within(dialog).getByRole("button", { name: "Add teams" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /NFL/ })).toBeInTheDocument();
+    const picker = screen.getByRole("heading", { name: /pick a\s*sport/i });
+    expect(picker).toBeInTheDocument();
+    expect(document.activeElement).toBe(picker); // the closing panel mustn't take focus back
   });
 });

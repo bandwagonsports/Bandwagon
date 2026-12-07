@@ -97,6 +97,8 @@ export default function Bandwagon() {
   const [groups, setGroups] = useState(saved.groups); // chosen sports ("NFL", "SOCCER", ...)
   const [picks, setPicks] = useState(saved.picks); // chosen teams, with names + colors
   const [sportStep, setSportStep] = useState(0);
+  // Set while adding teams after setup (never saved): { sport: the one being viewed, had: picks at the start }
+  const [adding, setAdding] = useState(null);
 
   // ── App state
   const [activeTab, setActiveTab] = useState("Home");
@@ -333,20 +335,42 @@ export default function Bandwagon() {
     setScreen("app");
     window.scrollTo(0, 0);
   }
+  // "Pick Teams" on the empty app: the same steps as first run
   function editTeams() {
     setSettingsOpen(false);
     setManage(null);
     setSportStep(0);
     setScreen("sports");
   }
-  // "+ Add" in the team bar: straight to the team lists (Back there goes to the sports screen)
+  // Adding after setup ("+ Add", "Add teams", Settings): sport picker, then one sport's list at a time
+  function showAddScreen(name) {
+    setScreen(name);
+    window.scrollTo(0, 0);
+  }
   function addTeams() {
     setSettingsOpen(false);
     setStreakOpen(false);
     setManage(null);
-    setSportStep(0);
-    setScreen(groups.length ? "teams" : "sports");
-    window.scrollTo(0, 0);
+    setAdding({ sport: null, had: new Set(picks.map(p => `${p.sport}:${p.id}`)) });
+    showAddScreen("sports");
+  }
+  function openSport(sport) {
+    setAdding(a => ({ ...a, sport }));
+    showAddScreen("teams");
+  }
+  function addOrRemoveTeam(team) {
+    // A sport joins the chosen ones only once a team in it is picked, so just looking changes nothing
+    const group = groupOf(team.sport);
+    if (!picks.some(x => x.sport === team.sport && x.id === team.id))
+      setGroups(p => (p.includes(group) ? p : [...p, group]));
+    toggleTeam(team);
+  }
+  function finishAdding() {
+    setAdding(null);
+    setActiveKey(null);
+    setActiveTab("Home");
+    showAddScreen("app");
+    requestAnimationFrame(focusMain); // the "Done" button that was focused is gone
   }
   // "Your teams" panel: hold a team circle, or open it from Settings
   function openManage(key, el) {
@@ -492,6 +516,7 @@ export default function Bandwagon() {
 
   // ─── Render ─────────────────────────────────────────────────────────────
   const inApp = screen === "app";
+  const addedSome = !!adding && picks.some(p => !adding.had.has(`${p.sport}:${p.id}`));
   // A toast waits while a panel is open (it would cover the panel's buttons, and the keyboard couldn't
   // reach it), and never shows over the setup screens. It appears, with its full time, once that's over.
   const toastShown = inApp && !streakOpen && !settingsOpen && !manage ? toast : null;
@@ -521,20 +546,25 @@ export default function Bandwagon() {
             setSportStep(0);
             setScreen("teams");
           }}
-          onDone={canFinish ? finishOnboarding : undefined}
+          onDone={adding ? finishAdding : canFinish ? finishOnboarding : undefined}
+          adding={adding}
+          picks={picks}
+          onOpen={openSport}
         />
       )}
 
       {screen === "teams" && (
         <TeamsScreen
-          groups={groups}
+          groups={adding ? [adding.sport] : groups}
           picks={picks}
-          step={sportStep}
+          step={adding ? 0 : sportStep}
           setStep={setSportStep}
-          onToggle={toggleTeam}
-          onBack={() => setScreen("sports")}
-          onDone={finishOnboarding}
-          canFinishEarly={canFinish}
+          onToggle={adding ? addOrRemoveTeam : toggleTeam}
+          onBack={() => (adding ? showAddScreen("sports") : setScreen("sports"))}
+          onDone={adding ? finishAdding : finishOnboarding}
+          canFinishEarly={!adding && canFinish}
+          adding={!!adding}
+          onAnotherSport={addedSome ? () => showAddScreen("sports") : undefined}
         />
       )}
 
@@ -575,7 +605,7 @@ export default function Bandwagon() {
           {settingsOpen && (
             <SettingsSheet
               onClose={() => setSettingsOpen(false)}
-              onEditTeams={editTeams}
+              onEditTeams={addTeams}
               onClearData={clearData}
               returnFocusRef={settingsBtnRef}
               onManageTeams={allTeams.length ? () => openManage(null, settingsBtnRef.current) : undefined}

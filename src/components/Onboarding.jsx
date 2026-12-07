@@ -1,6 +1,6 @@
-// First-run screens: pick sports, then pick teams for each sport (full ESPN lists, with search).
-// Also used later from Settings to edit picks.
-import { useEffect, useMemo, useState } from "react";
+// Setup screens: pick sports, then pick teams (full ESPN lists, with search).
+// First run walks through every chosen sport. Adding later (`adding`) opens one sport at a time from the picker.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { C, BODY_FONT, HEAD_FONT } from "../theme";
 import { GROUPS, LEAGUE_LABELS } from "../data";
@@ -16,8 +16,15 @@ const screenPadding = (top, bottom) => ({
   paddingLeft: "max(22px, env(safe-area-inset-left))",
 });
 
+/** When adding teams, each new screen takes the focus, which would otherwise be lost. First run is left alone. */
+function useStepFocus(ref, on) {
+  useEffect(() => {
+    if (on) ref.current?.focus();
+  }, [ref, on]);
+}
+
 /** "Done" in the top corner: back to the app with the teams picked so far. Hidden on first run (onDone not passed). */
-function DoneButton({ onDone }) {
+function DoneButton({ onDone, large }) {
   if (!onDone) return null;
   return (
     <button
@@ -29,6 +36,7 @@ function DoneButton({ onDone }) {
         color: C.midnight,
         borderRadius: 10,
         padding: "7px 15px",
+        minHeight: large ? 44 : undefined,
         cursor: "pointer",
         fontFamily: HEAD_FONT,
         fontSize: 14,
@@ -40,34 +48,43 @@ function DoneButton({ onDone }) {
   );
 }
 
-export function SportsScreen({ groups, onToggle, onContinue, onDone }) {
+export function SportsScreen({ groups, onToggle, onContinue, onDone, adding, picks, onOpen }) {
   const n = groups.length;
+  const startRef = useRef(null); // the heading, or the sport just come back from
+  useStepFocus(startRef, !!adding);
   return (
     <main style={{ ...screenPadding(60, 40), flex: 1, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 14 }}>
         <span className="pill" style={{ background: C.gold, color: C.midnight }}>
           BANDWAGON
         </span>
-        <DoneButton onDone={onDone} />
+        <DoneButton onDone={onDone} large={!!adding} />
       </div>
-      <h1 style={{ fontSize: 40, fontWeight: 900, letterSpacing: -1, lineHeight: 1, marginBottom: 10, color: C.cream }}>
-        Pick your
+      <h1
+        ref={adding && !adding.sport ? startRef : undefined}
+        tabIndex={adding ? -1 : undefined}
+        style={{ fontSize: 40, fontWeight: 900, letterSpacing: -1, lineHeight: 1, marginBottom: 10, color: C.cream }}
+      >
+        {adding ? "Pick a" : "Pick your"}
         <br />
-        sports.
+        {adding ? "sport." : "sports."}
       </h1>
       <p style={{ fontSize: 14, color: C.dusty, fontFamily: BODY_FONT, marginBottom: 28 }}>
-        We will keep you in the loop — no stats required.
+        {adding ? "Choose a sport to see its teams." : "We will keep you in the loop — no stats required."}
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, flex: 1, alignContent: "start" }}>
         {GROUPS.map(s => {
-          const on = groups.includes(s.id);
+          // Adding: a sport is a way into its list (marked if you follow teams there), not a tick box
+          const count = adding ? picks.filter(p => s.leagues.includes(p.sport)).length : 0;
+          const on = adding ? count > 0 : groups.includes(s.id);
           return (
             <button
               key={s.id}
+              ref={adding?.sport === s.id ? startRef : undefined}
               type="button"
               className="chip"
-              onClick={() => onToggle(s.id)}
-              aria-pressed={on}
+              onClick={() => (adding ? onOpen(s.id) : onToggle(s.id))}
+              aria-pressed={adding ? undefined : on}
               style={{
                 borderColor: on ? C.gold : C.dusty + "44",
                 background: on ? "#2a2100" : C.bgCard,
@@ -82,33 +99,39 @@ export function SportsScreen({ groups, onToggle, onContinue, onDone }) {
                 {s.label}
               </span>
               {on && (
-                <span className="blk" aria-hidden="true" style={{ fontSize: 11, marginTop: 3, fontFamily: BODY_FONT }}>
-                  Selected
+                <span
+                  className="blk"
+                  aria-hidden={adding ? undefined : "true"}
+                  style={{ fontSize: 11, marginTop: 3, fontFamily: BODY_FONT }}
+                >
+                  {adding ? `${count} picked` : "Selected"}
                 </span>
               )}
             </button>
           );
         })}
       </div>
-      <button
-        onClick={() => n > 0 && onContinue()}
-        disabled={n === 0}
-        style={{
-          marginTop: 24,
-          width: "100%",
-          padding: 15,
-          borderRadius: 14,
-          border: "none",
-          fontFamily: HEAD_FONT,
-          fontSize: 18,
-          fontWeight: 800,
-          cursor: n > 0 ? "pointer" : "default",
-          background: n > 0 ? C.gold : C.bgCard,
-          color: n > 0 ? C.midnight : C.dusty,
-        }}
-      >
-        {n > 0 ? `Continue — ${n} sport${n > 1 ? "s" : ""}` : "Select at least one"}
-      </button>
+      {!adding && (
+        <button
+          onClick={() => n > 0 && onContinue()}
+          disabled={n === 0}
+          style={{
+            marginTop: 24,
+            width: "100%",
+            padding: 15,
+            borderRadius: 14,
+            border: "none",
+            fontFamily: HEAD_FONT,
+            fontSize: 18,
+            fontWeight: 800,
+            cursor: n > 0 ? "pointer" : "default",
+            background: n > 0 ? C.gold : C.bgCard,
+            color: n > 0 ? C.midnight : C.dusty,
+          }}
+        >
+          {n > 0 ? `Continue — ${n} sport${n > 1 ? "s" : ""}` : "Select at least one"}
+        </button>
+      )}
     </main>
   );
 }
@@ -155,7 +178,20 @@ function useTeamList(groupId) {
   return { ...state, retry: () => setAttempt(a => a + 1) };
 }
 
-export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, onDone, canFinishEarly }) {
+export function TeamsScreen({
+  groups,
+  picks,
+  step,
+  setStep,
+  onToggle,
+  onBack,
+  onDone,
+  canFinishEarly,
+  adding,
+  onAnotherSport,
+}) {
+  const headingRef = useRef(null);
+  useStepFocus(headingRef, !!adding);
   const group = GROUPS.find(g => g.id === groups[step]);
   const last = step >= groups.length - 1;
   const [query, setQuery] = useState("");
@@ -192,6 +228,7 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
             color: C.cream,
             borderRadius: 10,
             padding: "7px 13px",
+            minHeight: adding ? 44 : undefined,
             cursor: "pointer",
             fontFamily: BODY_FONT,
             fontSize: 13,
@@ -199,14 +236,20 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
         >
           Back
         </button>
-        <span className="pill" style={{ background: C.bgCard, color: C.dusty, border: `1px solid ${C.dusty}33` }}>
-          <span className="sr-only">Sport </span>
-          {step + 1} <span aria-hidden="true">/</span>
-          <span className="sr-only">of</span> {groups.length}
-        </span>
+        {!adding && (
+          <span className="pill" style={{ background: C.bgCard, color: C.dusty, border: `1px solid ${C.dusty}33` }}>
+            <span className="sr-only">Sport </span>
+            {step + 1} <span aria-hidden="true">/</span>
+            <span className="sr-only">of</span> {groups.length}
+          </span>
+        )}
         {canFinishEarly && !last && <DoneButton onDone={onDone} />}
       </div>
-      <h1 style={{ fontSize: 34, fontWeight: 900, letterSpacing: -1, marginBottom: 4, color: C.cream }}>
+      <h1
+        ref={headingRef}
+        tabIndex={adding ? -1 : undefined}
+        style={{ fontSize: 34, fontWeight: 900, letterSpacing: -1, marginBottom: 4, color: C.cream }}
+      >
         <span aria-hidden="true">{group.emoji} </span>
         {group.label}
       </h1>
@@ -384,7 +427,27 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
         })}
       </div>
 
-      <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+      {onAnotherSport && (
+        <button
+          onClick={onAnotherSport}
+          style={{
+            marginTop: 16,
+            padding: 13,
+            borderRadius: 13,
+            border: `2px solid ${C.dusty}44`,
+            background: "transparent",
+            color: C.cream,
+            fontSize: 15,
+            fontWeight: 700,
+            cursor: "pointer",
+            fontFamily: HEAD_FONT,
+          }}
+        >
+          Add another sport
+        </button>
+      )}
+
+      <div style={{ display: "flex", gap: 10, marginTop: onAnotherSport ? 10 : 16 }}>
         {step > 0 && (
           <button
             onClick={() => setStep(step - 1)}
@@ -419,7 +482,7 @@ export function TeamsScreen({ groups, picks, step, setStep, onToggle, onBack, on
             fontFamily: HEAD_FONT,
           }}
         >
-          {last ? "Let's Go!" : "Next Sport"}
+          {adding ? "Done" : last ? "Let's Go!" : "Next Sport"}
         </button>
       </div>
     </main>

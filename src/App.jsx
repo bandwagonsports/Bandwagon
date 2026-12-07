@@ -507,7 +507,8 @@ export default function Bandwagon() {
         position: "relative",
         display: "flex",
         flexDirection: "column",
-        paddingBottom: inApp ? "calc(64px + env(safe-area-inset-bottom))" : 0,
+        // In the app this clears the bottom nav; on the setup screens it keeps the footer above the home bar
+        paddingBottom: inApp ? "calc(64px + env(safe-area-inset-bottom))" : "env(safe-area-inset-bottom)",
       }}
     >
       <style>{CSS}</style>

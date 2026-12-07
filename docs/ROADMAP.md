@@ -18,9 +18,9 @@ Rules: one branch per change, one commit per change. Test the Vercel preview on 
 
 ## Release B: polish (one branch, e.g. release-polish-1)
 
-- [ ] Safe-area padding on onboarding and streak panel
+- [x] Safe-area padding on onboarding and streak panel
 - [x] Refresh DESIGN.md "Known gaps"
-- [ ] Reduced-motion versions for the six remaining selectors
+- [x] Reduced-motion versions for the six remaining selectors
 - [ ] Success pulse, skeleton loading, recap reveal, icon cross-fades, team accent colors, share card, install prompt
 - [ ] Remaining Lows from the UI audit (optional)
 

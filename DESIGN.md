@@ -40,7 +40,7 @@ Rules in use:
 
 - Single mobile column, `max-width: 430px`, centered, `min-height: 100vh`. The bottom nav and sheets are fixed to the same 430px column.
 - Spacing is a loose 2/4/6/8/10/12/14/16 px scale; 10, 12, 14, 8 are the most common. Stack gap between cards is 12px. Sheets pad 18px (24px plus safe-area at the bottom).
-- Always respect `env(safe-area-inset-bottom)` for fixed bottom elements.
+- Always respect `env(safe-area-inset-bottom)` for fixed bottom elements. The setup screens and the streak panel also keep clear of the top and side insets; use `max()` where existing padding is already generous.
 - Corner radii: cards 14px, rows/chips 12px, buttons 11px, sheets 18px top corners, pills 100px, avatars 50%.
 
 ### Components (class names in `theme.js`)
@@ -80,16 +80,14 @@ Icons come from `lucide-react`.
 | `transition: all .2s`               | On `.chip`, `.trow`; `box-shadow .2s` on `.av`                                   | Press/selected feedback                                       |
 | Inline `transition: width .6s ease` | Streak progress bar                                                              | `StreakDrawer.jsx`                                            |
 
-Reduced motion: `.ai`, `.sheet` and `.toast` have their own reduced version, a plain .15s fade with no movement. Everything else falls to one global `@media (prefers-reduced-motion: reduce)` rule that sets animation and transition durations to .01ms, runs animations once, and removes delays and smooth scroll.
+Reduced motion: every animated class has its own reduced version. `.ai`, `.sheet` and `.toast` become a plain .15s fade, `.bump` a .2s fade with no scaling, `.pulse` and `.spin` stand still, and `.chip`, `.trow` and `.av` keep only a .15s color or shadow change. One global `@media (prefers-reduced-motion: reduce)` rule stays as a safety net: it sets other animation and transition durations to .01ms (including the inline streak bar), runs animations once, and removes delays and smooth scroll.
 
 ### Known gaps vs. the rules below
 
-- Reduced motion is **removal only** (everything snaps) for `.av`, `.bump`, `.chip`, `.pulse`, `.spin` and `.trow`; they have no designed reduced version yet.
 - `.chip`/`.trow` use `transition: all`, which should name specific properties.
 - The streak bar width transition is set with an **inline style**.
 - The whole stylesheet is injected as `<style>{CSS}</style>` in `App.jsx`, and `vercel.json` allows `style-src 'unsafe-inline'`. Removing `unsafe-inline` means moving CSS to a real stylesheet and replacing inline-style animation hooks (use classes or data attributes).
 - Tap targets under 44px: `.share-btn` (min 32), and small text and pill buttons that set no 44px size (Onboarding back, remove and filter buttons, the Roster position toggle, the Schedule view toggle and text button, the Team Home text button, and the refresh button).
-- `.pulse` and `.spin` loop forever; fine for a loading state, but they need a reduced variant (see below).
 - Phones have no hover, so toasts can't be paused the way they can on desktop; tapping one may pause it until you tap elsewhere.
 - Toast auto-dismiss is improved (pause, dismiss button, duration scales with length) but is not claimed to be strictly WCAG 2.2.1 compliant.
 - The player details panel doesn't hold toasts, so one already showing can briefly overlap it.
@@ -119,4 +117,4 @@ Reduced motion: `.ai`, `.sheet` and `.toast` have their own reduced version, a p
 
 ### Enforcement
 
-`src/motion.test.js` fails if any `animation` or `transition` in the stylesheet has no `prefers-reduced-motion` coverage, and if a new animation lacks its own reduced version. The remaining blanket-only items are listed in that test as a shrinking allowlist.
+`src/motion.test.js` fails if any `animation` or `transition` in the stylesheet has no `prefers-reduced-motion` coverage, and if a new animation lacks its own reduced version. The test's list of blanket-only items is empty and should stay that way.

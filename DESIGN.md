@@ -52,15 +52,17 @@ Rules in use:
 | `.chip`, `.trow`           | Full-width tappable choice / team row, 2px translucent border |
 | `.tcard`                   | Full-width tappable team card                                 |
 | `.btn`                     | Primary button, Barlow Condensed                              |
-| `.icon-btn`                | 36px round icon button                                        |
+| `.icon-btn`                | 44px round icon button                                        |
 | `.text-btn`                | Borderless text button                                        |
 | `.share-btn`               | Small gold inline action                                      |
 | `.av-btn` / `.av`          | 62px-wide avatar button with 48px team circle and label       |
 | `.bottom-nav` / `.bn-btn`  | Fixed bottom tab bar, icon over 11px label                    |
 | `.sheet` + `.backdrop`     | Bottom sheet (max 88vh, scrolls) over a `#0008` scrim         |
-| `.toast-region` / `.toast` | Gold-bordered toast above the nav, `pointer-events:none`      |
+| `.toast-region` / `.toast` | Gold-bordered toast above the nav; behavior below             |
 | `.footer`                  | Legal links, 11-12px, dusty/cream                             |
 | `.sr-only`                 | Screen-reader-only text                                       |
+
+Toasts: each stays 4s plus 60ms per character, never under 5s. The countdown pauses while the pointer or keyboard focus is on it, and a 44px button dismisses it. A toast can take an action button, and then never goes away by itself (no screen passes one yet). A toast is held while the streak, settings or "Your teams" panel is open, and never shows over the setup screens; it appears, with its full time, afterwards. The toast itself takes taps; only the area around it (`.toast-region`) has `pointer-events:none`.
 
 Focus: `:focus-visible` shows a 3px gold outline, 2px offset. Default `button:focus` outline is removed only because `:focus-visible` replaces it.
 
@@ -86,8 +88,12 @@ Reduced motion: `.ai`, `.sheet` and `.toast` have their own reduced version, a p
 - `.chip`/`.trow` use `transition: all`, which should name specific properties.
 - The streak bar width transition is set with an **inline style**.
 - The whole stylesheet is injected as `<style>{CSS}</style>` in `App.jsx`, and `vercel.json` allows `style-src 'unsafe-inline'`. Removing `unsafe-inline` means moving CSS to a real stylesheet and replacing inline-style animation hooks (use classes or data attributes).
-- Tap targets under 44px: `.icon-btn` 36, `.share-btn` min 32, 38px sheet buttons, 30-32px controls in Roster, Schedule, and Streak drawer.
+- Tap targets under 44px: `.share-btn` (min 32), and small text and pill buttons that set no 44px size (Onboarding back, remove and filter buttons, the Roster position toggle, the Schedule view toggle and text button, the Team Home text button, and the refresh button).
 - `.pulse` and `.spin` loop forever; fine for a loading state, but they need a reduced variant (see below).
+- Phones have no hover, so toasts can't be paused the way they can on desktop; tapping one may pause it until you tap elsewhere.
+- Toast auto-dismiss is improved (pause, dismiss button, duration scales with length) but is not claimed to be strictly WCAG 2.2.1 compliant.
+- The player details panel doesn't hold toasts, so one already showing can briefly overlap it.
+- Page content and footer links can scroll under a visible toast.
 
 ## 2. UX and motion principles
 

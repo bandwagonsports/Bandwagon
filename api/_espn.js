@@ -280,6 +280,7 @@ export async function getTeamData(sport, teamId) {
     record,
     recordLabel,
     standing: info?.team?.standingSummary || null, // e.g. "1st in English Premier League", "2nd in NFC East"
+    scheduleIncomplete: !!L.soccer && !Array.isArray(fixtures?.events), // upcoming matches are missing, so "nothing scheduled" isn't known
     games,
   };
 }

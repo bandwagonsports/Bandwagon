@@ -58,6 +58,29 @@ describe("/api/scores", () => {
     expect(res.body.standing).toBeNull();
   });
 
+  it("soccer: a failed upcoming-matches request is marked incomplete and cached only briefly", async () => {
+    const MLS = {
+      "soccer/usa.1/teams?limit=1000": teamList([{ id: "187", displayName: "LA Galaxy", shortDisplayName: "Galaxy" }]),
+      "soccer/usa.1/teams/187/schedule": { events: [] },
+    };
+    fakeUpstream({ espn: MLS }); // no ?fixture=true answer: it 404s
+    const bad = await call(api.scores, "/api/scores?teamId=187&sport=USA1");
+    expect(bad.statusCode).toBe(200);
+    expect(bad.body.scheduleIncomplete).toBe(true);
+    expect(bad.headers["x-bandwagon-partial"]).toBe("1");
+    expect(bad.headers["cache-control"]).toBe("s-maxage=60");
+
+    fakeUpstream({ espn: { ...MLS, "soccer/usa.1/teams/187/schedule?fixture=true": {} } }); // no list of matches
+    const empty = await call(api.scores, "/api/scores?teamId=187&sport=USA1");
+    expect(empty.body.scheduleIncomplete).toBe(true);
+
+    fakeUpstream({ espn: { ...MLS, "soccer/usa.1/teams/187/schedule?fixture=true": { events: [] } } });
+    const good = await call(api.scores, "/api/scores?teamId=187&sport=USA1");
+    expect(good.body.scheduleIncomplete).toBe(false);
+    expect(good.headers["x-bandwagon-partial"]).toBeUndefined();
+    expect(good.headers["cache-control"]).toBe("s-maxage=300, stale-while-revalidate=300");
+  });
+
   describe("malformed ESPN data", () => {
     it("skips broken events and keeps the good ones", async () => {
       const junk = [

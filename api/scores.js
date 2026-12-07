@@ -24,13 +24,16 @@ export default async function handler(req, res) {
     const done = d.games.filter(g => g.completed);
     const upcoming = d.games.filter(g => !g.completed && !g.canceled);
 
-    res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=300");
+    // Upcoming matches missing (soccer): cache only briefly, and don't let it replace a full saved copy offline
+    if (d.scheduleIncomplete) res.setHeader("X-Bandwagon-Partial", "1");
+    res.setHeader("Cache-Control", d.scheduleIncomplete ? "s-maxage=60" : "s-maxage=300, stale-while-revalidate=300");
     return res.status(200).json({
       teamName: d.teamName,
       season: d.season,
       record: d.record,
       recordLabel: d.recordLabel,
       standing: d.standing,
+      scheduleIncomplete: d.scheduleIncomplete,
       lastGame: done.at(-1) || null,
       nextGame: upcoming[0] || null,
       games: d.games,

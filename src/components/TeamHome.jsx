@@ -115,9 +115,11 @@ export default function TeamHome({
               <div>
                 <div style={{ fontSize: 17, fontWeight: 900, color: C.cream }}>{note}</div>
                 <div style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT, marginTop: 2 }}>
-                  {sport === "FIFA"
-                    ? "The next matches will show up here when they're scheduled."
-                    : "Games will show up here once the new schedule is out."}
+                  {scores?.scheduleIncomplete
+                    ? "Upcoming matches didn't load. Try Refresh."
+                    : sport === "FIFA"
+                      ? "The next matches will show up here when they're scheduled."
+                      : "Games will show up here once the new schedule is out."}
                 </div>
               </div>
             )}

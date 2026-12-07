@@ -87,12 +87,12 @@ describe("Adding teams after setup", () => {
     expect(names()).toEqual(["Eagles"]);
   });
 
-  it("keeps a team whose sport was missing from the saved sports", async () => {
-    seedSaved({ groups: ["NFL"], picks: [pick("NFL", "21"), pick("NFL", "6")] });
+  it("saves a new sport as soon as a team is picked, in case the app is closed there", async () => {
     const user = await start();
     await user.click(button("NBA"));
     await user.click(await findButton("Boston Celtics"));
-    expect(savedState().groups).toEqual(["NFL", "NBA"]); // saved at once, in case the app is closed here
+    expect(savedState().groups).toEqual(["NFL", "NBA"]);
+    expect(names()).toEqual(["Eagles", "Celtics"]);
   });
 
   it("Settings opens the same flow", async () => {

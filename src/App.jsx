@@ -125,13 +125,6 @@ export default function Bandwagon() {
     saveState({ groups, picks, streak, lastCheckIn });
   }, [groups, picks, streak, lastCheckIn]);
 
-  // ── Hide the toast after a few seconds
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 4500);
-    return () => clearTimeout(id);
-  }, [toast]);
-
   // ── Which teams, and which one is showing
   // In the user's own order (new picks go at the end; "Your teams" panel reorders them)
   // Memoized so it only changes when the picks do (the loading effects below depend on it)
@@ -390,6 +383,7 @@ export default function Bandwagon() {
     requests.current.latest = {};
     cancelInFlight().then(clearSaved);
     clearSaved();
+    setToast(null); // a message still waiting would otherwise show up after setup
     setSettingsOpen(false);
     setGroups(EMPTY.groups);
     setPicks(EMPTY.picks);
@@ -498,6 +492,9 @@ export default function Bandwagon() {
 
   // ─── Render ─────────────────────────────────────────────────────────────
   const inApp = screen === "app";
+  // A toast waits while a panel is open (it would cover the panel's buttons, and the keyboard couldn't
+  // reach it), and never shows over the setup screens. It appears, with its full time, once that's over.
+  const toastShown = inApp && !streakOpen && !settingsOpen && !manage ? toast : null;
   return (
     <div
       style={{
@@ -597,7 +594,7 @@ export default function Bandwagon() {
         </>
       )}
 
-      <Toast message={toast} />
+      <Toast message={toastShown} onDismiss={() => setToast(null)} />
       <Footer />
     </div>
   );

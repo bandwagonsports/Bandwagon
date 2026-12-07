@@ -1,5 +1,5 @@
 // Small shared pieces: loading shimmer, team circle, footer, toast, dialog keyboard handling.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { C, readableOn } from "../theme";
 import { CONTACT_EMAIL } from "../data";
 import { Share2 } from "lucide-react";
@@ -90,11 +90,91 @@ export function ShareButton({ getItem, onDone, label = "Share", what, style }) {
   );
 }
 
-/** Screen readers announce whatever appears inside (role="status"); sighted users see a short toast. */
-export function Toast({ message }) {
+/** How long a toast stays: 4s to notice it plus 60ms per character to read it, and never under 5s. */
+export const toastDuration = text => Math.max(5000, 4000 + text.length * 60);
+
+/**
+ * A short message above the bottom nav. Screen readers announce the text (role="status"); the buttons sit
+ * outside that region so they aren't read out with it. It goes away by itself, but the countdown stops
+ * while the pointer or keyboard focus is on it, and a toast with an `action` ({ label, onClick }) stays
+ * until it is used or dismissed (WCAG 2.2.1).
+ */
+export function Toast({ message, action, onDismiss }) {
+  const boxRef = useRef(null);
+  const textRef = useRef(null);
+  const cameFromRef = useRef(null); // what had focus before it moved into the toast
+  const timeLeft = useRef(0);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+  const sticky = !!action;
+
+  useEffect(() => {
+    // The message can be elements, not just a string, so measure what was actually rendered
+    if (message) timeLeft.current = toastDuration(textRef.current.textContent);
+    else {
+      // A removed toast sends no "pointer left" or "blur", which would leave the next one paused
+      setHovered(false);
+      setFocused(false);
+    }
+  }, [message]);
+
+  useEffect(() => {
+    if (!message || sticky || paused) return;
+    const started = Date.now();
+    const id = setTimeout(() => dismissRef.current(), timeLeft.current);
+    return () => {
+      clearTimeout(id);
+      timeLeft.current -= Date.now() - started;
+    };
+  }, [message, sticky, paused]);
+
+  function close() {
+    // If focus is on a button that is about to disappear, put it back where it was
+    if (boxRef.current.contains(document.activeElement)) {
+      const back = cameFromRef.current?.isConnected ? cameFromRef.current : document.querySelector("main");
+      back?.focus({ preventScroll: true });
+    }
+    onDismiss();
+  }
+
   return (
-    <div role="status" aria-live="polite" className="toast-region">
-      {message && <div className="toast">{message}</div>}
+    <div className="toast-region">
+      <div
+        ref={boxRef}
+        className={message ? "toast" : undefined}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={e => {
+          if (!boxRef.current.contains(e.relatedTarget)) cameFromRef.current = e.relatedTarget;
+          setFocused(true);
+        }}
+        onBlur={e => {
+          if (!boxRef.current.contains(e.relatedTarget)) setFocused(false);
+        }}
+      >
+        <div ref={textRef} role="status" aria-live="polite" className="toast-text">
+          {message}
+        </div>
+        {message && action && (
+          <button
+            className="toast-btn toast-action"
+            onClick={() => {
+              close();
+              action.onClick();
+            }}
+          >
+            {action.label}
+          </button>
+        )}
+        {message && (
+          <button className="toast-btn" onClick={close} aria-label="Dismiss message">
+            <span aria-hidden="true">✕</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -122,7 +202,11 @@ export function useDialog({ onClose, initialFocusRef, returnFocusRef, containerR
         if (!items.length) return;
         const first = items[0],
           last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        // Focus can fall outside (the focused button was removed, e.g. "Check In Today"): bring it back
+        if (!containerRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && document.activeElement === last) {

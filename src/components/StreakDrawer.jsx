@@ -6,7 +6,8 @@ import { useDialog } from "./common";
 
 export default function StreakDrawer({ streak, checkedIn, onCheckIn, onClose, returnFocusRef }) {
   const closeRef = useRef(null);
-  useDialog({ onClose, initialFocusRef: closeRef, returnFocusRef });
+  const boxRef = useRef(null);
+  useDialog({ onClose, initialFocusRef: closeRef, returnFocusRef, containerRef: boxRef, trap: true });
 
   const nextBadge = BADGES.find(b => streak < b.days) || null;
   const pct = nextBadge ? Math.min((streak / nextBadge.days) * 100, 100) : 100;
@@ -16,8 +17,9 @@ export default function StreakDrawer({ streak, checkedIn, onCheckIn, onClose, re
     <>
       <div style={{ position: "fixed", inset: 0, zIndex: 90 }} onClick={onClose} aria-hidden="true" />
       <div
+        ref={boxRef}
         role="dialog"
-        aria-modal="false"
+        aria-modal="true"
         aria-labelledby="streak-title"
         style={{
           position: "fixed",

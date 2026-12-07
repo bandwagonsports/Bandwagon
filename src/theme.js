@@ -139,7 +139,11 @@ input::placeholder{color:${C.dusty};opacity:.8}
 .sheet a{color:${C.gold}}
 .btn{min-height:44px;padding:11px 16px;border-radius:11px;border:none;cursor:pointer;font-family:${HEAD_FONT};font-size:15px;font-weight:800}
 .toast-region{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));z-index:120;width:calc(100% - 32px);max-width:398px;pointer-events:none}
-.toast{background:#2a2100;border:1px solid ${C.gold}88;color:${C.gold};padding:12px 14px;border-radius:12px;font-weight:800;font-size:16px;text-align:center;box-shadow:0 6px 30px #000c;animation:su .3s ease}
+.toast{display:flex;align-items:center;gap:6px;pointer-events:auto;background:#2a2100;border:1px solid ${C.gold}88;color:${C.gold};padding:4px 4px 4px 14px;border-radius:12px;font-weight:800;font-size:16px;text-align:center;box-shadow:0 6px 30px #000c;animation:su .3s ease}
+.toast .toast-text{flex:1;padding:8px 0}
+.toast-btn{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;border:none;border-radius:9px;background:none;color:${C.gold};cursor:pointer}
+.toast-action{width:auto;min-width:44px;padding:0 8px;font-weight:800;text-decoration:underline}
+html:has(.toast){scroll-padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 .footer{padding:22px 20px 28px;border-top:1px solid ${C.dusty}22;text-align:center;font-family:${BODY_FONT};font-size:11px;line-height:1.6;color:${C.dusty}}
 .footer nav{display:flex;justify-content:center;gap:18px;margin-top:8px}
 .footer a{color:${C.cream};text-decoration:underline;text-underline-offset:2px;font-size:12px}

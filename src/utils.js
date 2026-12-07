@@ -93,5 +93,6 @@ export const matchup = g => `${g.homeAway === "home" ? "vs" : "@"} ${g.opponent}
 /** A short note when a team has nothing scheduled (offseason, or a finished tournament). Null otherwise. */
 export function seasonNote(sport, data) {
   if (!data || data.nextGame) return null;
+  if (data.scheduleIncomplete) return "Schedule unavailable"; // upcoming matches didn't load
   return sport === "FIFA" ? "World Cup finished" : "Offseason · no games scheduled";
 }

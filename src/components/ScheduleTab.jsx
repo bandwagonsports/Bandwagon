@@ -8,6 +8,8 @@ import { Shimmer, TeamMark, teamAbbr } from "./common";
 
 let lastView = "list"; // remembered across team switches while the page is open
 
+const NOT_LOADED = "Upcoming matches didn't load. Try Refresh."; // soccer fixtures failed: not the same as none
+
 /**
  * Calendar marker for a game. The shape says the result, so it never depends on color alone:
  * check = win, cross = loss, empty ring = upcoming, filled dot = draw. Decorative: the day button's
@@ -158,7 +160,15 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
         ))}
       </div>
 
-      {view === "list" && <GameList games={scores?.games || []} sport={team.sport} loading={scoresLoading} now={now} />}
+      {view === "list" && (
+        <GameList
+          games={scores?.games || []}
+          incomplete={!!scores?.scheduleIncomplete}
+          sport={team.sport}
+          loading={scoresLoading}
+          now={now}
+        />
+      )}
 
       {view === "calendar" && (
         <>
@@ -309,7 +319,7 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
 }
 
 /** One team's games as a list: what's coming up, then results (newest first). Shows 8 of each, with "Show more". */
-function GameList({ games, sport, loading, now }) {
+function GameList({ games, incomplete, sport, loading, now }) {
   const [moreUp, setMoreUp] = useState(false);
   const [moreDone, setMoreDone] = useState(false);
   if (loading) return <Shimmer lines={4} />;
@@ -385,7 +395,13 @@ function GameList({ games, sport, loading, now }) {
 
   return (
     <div>
-      {section("COMING UP", upcoming, moreUp, setMoreUp, "No upcoming games on the schedule.")}
+      {section(
+        "COMING UP",
+        upcoming,
+        moreUp,
+        setMoreUp,
+        incomplete ? NOT_LOADED : "No upcoming games on the schedule.",
+      )}
       {section("RESULTS", results, moreDone, setMoreDone, "No results yet this season.")}
     </div>
   );
@@ -404,6 +420,7 @@ export function AllSchedule({ teams, scoresMap, now }) {
   const recent = rows.filter(r => r.g.completed).sort((a, b) => new Date(b.g.date) - new Date(a.g.date));
   const upcoming = rows.filter(r => !r.g.completed).sort((a, b) => new Date(a.g.date) - new Date(b.g.date));
   const loading = teams.some(x => !scoresMap[x.key]?.data && !scoresMap[x.key]?.error);
+  const incomplete = teams.some(x => scoresMap[x.key]?.data?.scheduleIncomplete);
 
   const section = (title, list, empty) => (
     <section style={{ marginBottom: 18 }}>
@@ -474,7 +491,11 @@ export function AllSchedule({ teams, scoresMap, now }) {
         <Shimmer lines={4} />
       ) : (
         <>
-          {section("COMING UP · NEXT 2 WEEKS", upcoming, "No games for your teams in the next two weeks.")}
+          {section(
+            "COMING UP · NEXT 2 WEEKS",
+            upcoming,
+            incomplete ? NOT_LOADED : "No games for your teams in the next two weeks.",
+          )}
           {section("RESULTS · LAST 7 DAYS", recent, "No games for your teams in the past week.")}
           <p style={{ fontSize: 12, color: C.dusty, fontFamily: BODY_FONT }}>
             Pick a team above to see its full calendar.

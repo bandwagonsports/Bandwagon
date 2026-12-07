@@ -53,4 +53,5 @@ test("seasonNote: only when nothing is scheduled", () => {
   assert.equal(seasonNote("NFL", { nextGame: null }), "Offseason · no games scheduled");
   assert.equal(seasonNote("FIFA", { nextGame: null }), "World Cup finished");
   assert.equal(seasonNote("NFL", null), null);
+  assert.equal(seasonNote("ENG1", { nextGame: null, scheduleIncomplete: true }), "Schedule unavailable");
 });

@@ -4,6 +4,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { installFakeApi, reply, pick, freshApp } from "./test/fakeApi";
+import { topLevelBlocks } from "./test/cssBlocks";
+import { CSS } from "./theme";
 import TeamHome from "./components/TeamHome";
 import WeeklyWrap from "./components/WeeklyWrap";
 import ScheduleTab, { AllSchedule } from "./components/ScheduleTab";
@@ -13,6 +15,12 @@ import MyTeams from "./components/MyTeams";
 const never = () => new Promise(() => {});
 const EAGLES = pick("NFL", "21");
 const NOW = new Date(2026, 11, 4, 13);
+
+const rules = topLevelBlocks(CSS.replace(/\/\*[\s\S]*?\*\//g, ""));
+const reducedRules = rules
+  .filter(r => /^@media[^{]*prefers-reduced-motion\s*:\s*reduce/.test(r.head))
+  .flatMap(r => topLevelBlocks(r.body));
+const bodiesOf = (list, head) => list.filter(r => r.head === head).map(r => r.body);
 
 let App, RosterTab;
 beforeEach(async () => {
@@ -24,10 +32,13 @@ beforeEach(async () => {
 const roster = () => render(<RosterTab teamKey="NFL:21" team={EAGLES} sport="NFL" tc="#004c54" ta="#a5acaf" />);
 
 /** The placeholder bars are hidden from screen readers; the words are read but not shown. */
-function expectPlaceholder(container, words) {
-  expect(screen.getByText(words)).toHaveClass("sr-only");
-  expect(screen.getByText(words).closest("[aria-hidden]")).toBeNull();
-  expect(container.querySelector('[aria-hidden="true"] .pulse')).not.toBeNull();
+function expectPlaceholder(words) {
+  const label = screen.getByText(words);
+  expect(label).toHaveClass("sr-only");
+  expect(label.closest("[aria-hidden]")).toBeNull();
+  // this label's own bars, not just any placeholder on screen
+  expect(label.nextElementSibling, words).toHaveAttribute("aria-hidden", "true");
+  expect(label.nextElementSibling.querySelector(".pulse"), words).not.toBeNull();
 }
 
 async function openTeamList(user) {
@@ -40,14 +51,14 @@ async function openTeamList(user) {
 describe("loading placeholders", () => {
   it("roster", () => {
     installFakeApi({ roster: never });
-    const { container } = roster();
-    expectPlaceholder(container, "Loading roster...");
+    roster();
+    expectPlaceholder("Loading roster...");
   });
 
   it("team list", async () => {
     installFakeApi({ teams: never });
-    const { container } = await openTeamList(userEvent.setup());
-    expectPlaceholder(container, "Loading teams…");
+    await openTeamList(userEvent.setup());
+    expectPlaceholder("Loading teams…");
   });
 
   const team = { key: "NFL:21", sp: "NFL", t: EAGLES };
@@ -70,8 +81,8 @@ describe("loading placeholders", () => {
     ],
     ["My Teams", <MyTeams key="m" teams={[team]} scoresMap={{}} now={NOW} />, ["Loading scores…"]],
   ])("%s", (_, view, labels) => {
-    const { container } = render(view);
-    labels.forEach(words => expectPlaceholder(container, words));
+    render(view);
+    labels.forEach(expectPlaceholder);
   });
 });
 
@@ -115,6 +126,7 @@ describe("picked-team pulse", () => {
     await screen.findByRole("button", { name: /^Philadelphia Eagles/ });
     await user.click(row());
     expect(check()).toHaveClass("pop");
+    expect(bodiesOf(rules, "@keyframes pop")).toHaveLength(1); // the class is no use without its frames
     endAnimation(check());
     expect(check()).not.toHaveClass("pop");
   });
@@ -145,5 +157,10 @@ describe("roster arrow cross-fade", () => {
     expect(shown()).toEqual(["▼"]);
     await user.click(toggle);
     expect(shown()).toEqual(["▲"]);
+    // jsdom does not apply the stylesheet, so check the rules that stack the arrows and hide one
+    expect(bodiesOf(rules, ".xfade")).toEqual(["display:inline-grid"]);
+    expect(bodiesOf(rules, ".xfade>span")).toEqual(["grid-area:1/1;opacity:0;transition:opacity .15s ease"]);
+    expect(bodiesOf(rules, ".xfade>.on")).toEqual(["opacity:1"]);
+    expect(bodiesOf(reducedRules, ".xfade>span")).toEqual(["transition:opacity .15s ease!important"]);
   });
 });

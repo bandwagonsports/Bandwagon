@@ -7,37 +7,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CSS } from "./theme";
+import { allBlocks, topLevelBlocks } from "./test/cssBlocks";
 
 const BLANKET_ONLY = [];
 
 const INLINE_ALLOWED = {
   "components/StreakDrawer.jsx": 1,
 };
-
-// Splits "a{...}b{...@media x{...}}" into [{ head, body }] at the top level only.
-function topLevelBlocks(css) {
-  const out = [];
-  let depth = 0;
-  let head = "";
-  let body = "";
-  for (const ch of css) {
-    if (ch === "{") {
-      depth++;
-      if (depth === 1) continue;
-    } else if (ch === "}") {
-      depth--;
-      if (depth === 0) {
-        out.push({ head: head.trim(), body });
-        head = "";
-        body = "";
-        continue;
-      }
-    }
-    if (depth === 0) head += ch;
-    else body += ch;
-  }
-  return out;
-}
 
 const clean = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
 const blocks = topLevelBlocks(clean);
@@ -68,7 +44,7 @@ describe("motion guard: CSS", () => {
   });
 
   it("keyframes move nothing but transform and opacity", () => {
-    const frames = blocks.filter(b => b.head.startsWith("@keyframes"));
+    const frames = allBlocks(clean).filter(b => b.head.startsWith("@keyframes"));
     expect(frames.length).toBeGreaterThan(0);
     for (const frame of frames) {
       const props = topLevelBlocks(frame.body).flatMap(step =>
@@ -85,7 +61,9 @@ describe("motion guard: CSS", () => {
   });
 
   it("only the loading placeholder and the refresh spinner loop", () => {
-    const looping = blocks.filter(b => !b.head.startsWith("@") && /\binfinite\b/.test(b.body)).map(b => b.head);
+    const looping = allBlocks(clean)
+      .filter(b => !b.head.startsWith("@") && /\binfinite\b/.test(b.body))
+      .map(b => b.head);
     expect(looping).toEqual([".pulse", ".spin"]);
   });
 

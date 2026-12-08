@@ -47,7 +47,7 @@ function TeamCard({ x, s, onOpen, now }) {
         </span>
         <ChevronRight size={18} color={C.dusty} aria-hidden="true" />
       </span>
-      {!d && !s?.error && <Shimmer lines={2} />}
+      {!d && !s?.error && <Shimmer lines={2} label="Loading scores…" />}
       {!d && s?.error && (
         <span className="blk" style={{ ...small, marginTop: 10 }}>
           Couldn't load scores. Try Refresh.

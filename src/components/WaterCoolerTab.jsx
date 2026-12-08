@@ -28,7 +28,7 @@ export default function WaterCoolerTab({ team, meat, meatLoading, onToast }) {
         HOT TAKES
       </h2>
       {meatLoading ? (
-        <Shimmer lines={5} />
+        <Shimmer lines={5} label="Loading hot takes…" />
       ) : meat?.hotTakes ? (
         meat.hotTakes.map((item, i) => (
           <div
@@ -72,7 +72,7 @@ export default function WaterCoolerTab({ team, meat, meatLoading, onToast }) {
 
       {/* Water Cooler bullets from Gemini */}
       {meatLoading ? (
-        <Shimmer lines={3} />
+        <Shimmer lines={3} label="Loading talking points…" />
       ) : meat?.waterCooler ? (
         <div className="card" style={{ padding: 16, border: `1px solid ${C.dusty}22`, marginBottom: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>

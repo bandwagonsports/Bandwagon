@@ -69,18 +69,18 @@ export default function WeeklyWrap({ teams, scoresMap, now, onToast }) {
           {w.status === "loading" ? (
             <span className="sr-only">Loading this week's games.</span>
           ) : (
-            <>
+            <div className="reveal">
               <p style={{ fontSize: 22, fontWeight: 900, color: C.cream, lineHeight: 1.15, marginBottom: 10 }}>
                 {wrapHeadline(w, multi)}
               </p>
               {w.status === "unknown" && <p style={{ ...small, marginBottom: 10 }}>{problem(w, multi)} Try Refresh.</p>}
-            </>
+            </div>
           )}
         </div>
         {w.status === "loading" ? (
           <Shimmer lines={2} />
         ) : (
-          <>
+          <div className="reveal">
             {/* One line per team (a lone team only once it has played, is live, or is missing a result) */}
             {(multi || w.totals.games > 0 || w.rows.some(r => r.live || r.missing)) && (
               <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 7, marginBottom: 10 }}>
@@ -179,7 +179,7 @@ export default function WeeklyWrap({ teams, scoresMap, now, onToast }) {
                 <ShareButton what="weekly wrap" onDone={onToast} getItem={() => wrapShare(w)} />
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
     </section>

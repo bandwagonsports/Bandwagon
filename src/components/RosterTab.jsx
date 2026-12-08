@@ -5,7 +5,7 @@ import { Search, X } from "lucide-react";
 import { C, BODY_FONT, HEAD_FONT, readableOn } from "../theme";
 import { sportLabel, isSoccer } from "../data";
 import { fetchJSONWithTimeout } from "../net";
-import { useDialog } from "./common";
+import { useDialog, Shimmer } from "./common";
 
 const cache = new Map(); // "NFL:21" -> full roster response, kept while the page is open
 
@@ -178,11 +178,10 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
         </label>
       )}
 
+      {/* On a card: the bars are too close to the page color to see without one */}
       {loading && (
-        <div style={{ padding: "40px 20px", textAlign: "center" }}>
-          <div className="pulse" style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT }}>
-            Loading roster...
-          </div>
+        <div className="card" style={{ padding: "0 16px", border: `1px solid ${C.dusty}22` }}>
+          <Shimmer lines={6} label="Loading roster..." />
         </div>
       )}
 
@@ -245,7 +244,11 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
                 {group.pos} <span className="sr-only">({group.players.length} players)</span>
               </span>
               <span aria-hidden="true" style={{ fontSize: 11, color: C.dusty }}>
-                {group.players.length} {openPos === gi ? "▲" : "▼"}
+                {group.players.length}{" "}
+                <span className="xfade">
+                  <span className={openPos === gi ? undefined : "on"}>▼</span>
+                  <span className={openPos === gi ? "on" : undefined}>▲</span>
+                </span>
               </span>
             </button>
             {openPos === gi && group.players.map((p, pi) => row(p, group.pos, pi))}

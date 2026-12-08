@@ -7,37 +7,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CSS } from "./theme";
+import { allBlocks, topLevelBlocks } from "./test/cssBlocks";
 
 const BLANKET_ONLY = [];
 
 const INLINE_ALLOWED = {
   "components/StreakDrawer.jsx": 1,
 };
-
-// Splits "a{...}b{...@media x{...}}" into [{ head, body }] at the top level only.
-function topLevelBlocks(css) {
-  const out = [];
-  let depth = 0;
-  let head = "";
-  let body = "";
-  for (const ch of css) {
-    if (ch === "{") {
-      depth++;
-      if (depth === 1) continue;
-    } else if (ch === "}") {
-      depth--;
-      if (depth === 0) {
-        out.push({ head: head.trim(), body });
-        head = "";
-        body = "";
-        continue;
-      }
-    }
-    if (depth === 0) head += ch;
-    else body += ch;
-  }
-  return out;
-}
 
 const clean = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
 const blocks = topLevelBlocks(clean);
@@ -62,7 +38,39 @@ describe("motion guard: CSS", () => {
   });
 
   it("finds the animated selectors (so this test cannot pass by parsing nothing)", () => {
-    expect(animated).toEqual(expect.arrayContaining([".ai", ".bump", ".pulse", ".spin", ".chip"]));
+    expect(animated).toEqual(
+      expect.arrayContaining([".ai", ".bump", ".pulse", ".spin", ".chip", ".pop", ".reveal", ".xfade>span"]),
+    );
+  });
+
+  it("keyframes move nothing but transform and opacity", () => {
+    const frames = allBlocks(clean).filter(b => b.head.startsWith("@keyframes"));
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) {
+      const props = topLevelBlocks(frame.body).flatMap(step =>
+        step.body
+          .split(";")
+          .filter(Boolean)
+          .map(d => d.split(":")[0].trim()),
+      );
+      expect(
+        props.filter(p => p !== "transform" && p !== "opacity"),
+        frame.head,
+      ).toEqual([]);
+    }
+  });
+
+  it("only the loading placeholder and the refresh spinner loop", () => {
+    const looping = allBlocks(clean)
+      .filter(b => !b.head.startsWith("@") && /\binfinite\b/.test(b.body))
+      .map(b => b.head);
+    expect(looping).toEqual([".pulse", ".spin"]);
+  });
+
+  it("the success pulse, recap reveal and icon cross-fade are short", () => {
+    expect(clean).toContain(".pop{animation:pop .18s ease-out}");
+    expect(clean).toContain(".reveal{animation:fu .25s ease-out}");
+    expect(clean).toContain("transition:opacity .15s ease}");
   });
 
   it("every animated selector has its own reduced version, or is a listed known gap", () => {
@@ -98,6 +106,9 @@ describe("motion guard: CSS", () => {
     [".bump", "animation:fu .2s ease!important"], // a fade instead of growing
     [".pulse", "animation:none!important"], // loops stand still
     [".spin", "animation:none!important"],
+    [".pop", "animation:fu .15s ease!important"], // a fade instead of growing
+    [".reveal", "animation:fu .15s ease!important"],
+    [".xfade>span", "transition:opacity .15s ease!important"], // already movement-free
   ])("%s has a reduced version with no movement or looping", (sel, rule) => {
     expect(reducedBody(sel)?.trim()).toBe(rule);
   });

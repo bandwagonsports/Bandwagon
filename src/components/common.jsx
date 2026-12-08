@@ -5,24 +5,28 @@ import { CONTACT_EMAIL } from "../data";
 import { Share2 } from "lucide-react";
 import { shareOrCopy } from "../share";
 
-export function Shimmer({ lines = 3 }) {
+/** Placeholder bars while content loads. `label` is read by screen readers in their place. */
+export function Shimmer({ lines = 3, label }) {
   return (
-    // spans (not divs) so it can sit inside a button, e.g. a My Teams card
-    <span className="blk" style={{ padding: "14px 0", flex: 1 }} aria-hidden="true">
-      {Array.from({ length: lines }).map((_, i) => (
-        <span
-          key={i}
-          className="pulse blk"
-          style={{
-            height: 14,
-            borderRadius: 6,
-            background: C.bgDeep,
-            marginBottom: 10,
-            width: i === lines - 1 ? "60%" : "100%",
-          }}
-        />
-      ))}
-    </span>
+    <>
+      {label && <span className="sr-only">{label}</span>}
+      {/* spans (not divs) so it can sit inside a button, e.g. a My Teams card */}
+      <span className="blk" style={{ padding: "14px 0", flex: 1 }} aria-hidden="true">
+        {Array.from({ length: lines }).map((_, i) => (
+          <span
+            key={i}
+            className="pulse blk"
+            style={{
+              height: 14,
+              borderRadius: 6,
+              background: C.bgDeep,
+              marginBottom: 10,
+              width: i === lines - 1 ? "60%" : "100%",
+            }}
+          />
+        ))}
+      </span>
+    </>
   );
 }
 

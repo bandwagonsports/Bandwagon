@@ -45,9 +45,9 @@ export default function TeamHome({
           </div>
           <div style={{ padding: "10px 15px 15px" }}>
             {meatLoading ? (
-              <Shimmer lines={3} />
+              <Shimmer lines={3} label="Loading recap…" />
             ) : (
-              <>
+              <div className="reveal">
                 <p style={{ fontSize: 13, lineHeight: 1.65, color: C.cream, fontFamily: BODY_FONT }}>
                   {meat?.whatYouMissed || "No recap yet. Check back after the next game."}
                 </p>
@@ -60,7 +60,7 @@ export default function TeamHome({
                     />
                   </div>
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -78,7 +78,7 @@ export default function TeamHome({
             style={{ padding: "8px 15px 15px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
           >
             {scoresLoading ? (
-              <Shimmer lines={2} />
+              <Shimmer lines={2} label="Loading next game…" />
             ) : scores?.nextGame ? (
               <>
                 <div>

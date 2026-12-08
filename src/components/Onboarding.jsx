@@ -5,7 +5,7 @@ import { Search, X } from "lucide-react";
 import { C, BODY_FONT, HEAD_FONT } from "../theme";
 import { GROUPS, LEAGUE_LABELS } from "../data";
 import { fetchJSONWithTimeout } from "../net";
-import { TeamMark } from "./common";
+import { TeamMark, Shimmer } from "./common";
 
 // Keeps the setup screens clear of the notch and rounded edges (the bottom, below the footer, is in App.jsx).
 // max() rather than adding the inset, so phones without a notch look the same.
@@ -196,6 +196,8 @@ export function TeamsScreen({
   const last = step >= groups.length - 1;
   const [query, setQuery] = useState("");
   const [league, setLeague] = useState(null); // soccer only: which league's clubs to list
+  // The row just picked, so only its check mark pulses (not every picked row each time the list redraws)
+  const [justPicked, setJustPicked] = useState(null);
   const { teams, error, retry } = useTeamList(group?.id);
 
   // New sport step: clear the search and go back to the first league
@@ -363,12 +365,9 @@ export function TeamsScreen({
           </div>
         )}
         {!error && !teams && (
-          <p
-            className="pulse"
-            style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, padding: 20, textAlign: "center" }}
-          >
-            Loading teams…
-          </p>
+          <div className="card" style={{ padding: "0 16px", border: `1px solid ${C.dusty}22` }}>
+            <Shimmer lines={6} label="Loading teams…" />
+          </div>
         )}
         {teams && !shown.length && (
           <p style={{ fontSize: 13, color: C.dusty, fontFamily: BODY_FONT, padding: 20, textAlign: "center" }}>
@@ -382,7 +381,10 @@ export function TeamsScreen({
               key={tm.sport + tm.id}
               type="button"
               className="trow"
-              onClick={() => onToggle(tm)}
+              onClick={() => {
+                setJustPicked(on ? null : tm.sport + tm.id);
+                onToggle(tm);
+              }}
               aria-pressed={on}
               style={{
                 borderColor: on ? C.gold : C.dusty + "33",
@@ -404,6 +406,8 @@ export function TeamsScreen({
               {on && (
                 <span
                   aria-hidden="true"
+                  className={justPicked === tm.sport + tm.id ? "pop" : undefined}
+                  onAnimationEnd={() => setJustPicked(null)}
                   style={{
                     marginLeft: "auto",
                     width: 22,

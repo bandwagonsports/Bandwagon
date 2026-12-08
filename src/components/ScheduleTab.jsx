@@ -68,7 +68,7 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
             {(scores?.recordLabel || "This season").toUpperCase()}
           </div>
           {scoresLoading ? (
-            <Shimmer lines={1} />
+            <Shimmer lines={1} label="Loading record…" />
           ) : (
             <>
               <div
@@ -322,7 +322,7 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
 function GameList({ games, incomplete, sport, loading, now }) {
   const [moreUp, setMoreUp] = useState(false);
   const [moreDone, setMoreDone] = useState(false);
-  if (loading) return <Shimmer lines={4} />;
+  if (loading) return <Shimmer lines={4} label="Loading schedule…" />;
   const real = games.filter(g => g.date);
   const upcoming = real.filter(g => !g.completed);
   const results = real.filter(g => g.completed).reverse();
@@ -488,7 +488,7 @@ export function AllSchedule({ teams, scoresMap, now }) {
     <div>
       <h1 style={{ fontSize: 26, fontWeight: 900, letterSpacing: -0.5, color: C.cream, marginBottom: 12 }}>Schedule</h1>
       {loading && !rows.length ? (
-        <Shimmer lines={4} />
+        <Shimmer lines={4} label="Loading schedules…" />
       ) : (
         <>
           {section(

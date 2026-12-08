@@ -157,6 +157,12 @@ html:has(.toast){scroll-padding-bottom:calc(160px + env(safe-area-inset-bottom))
 @keyframes pl{0%,100%{opacity:1}50%{opacity:0.4}}
 .spin{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.pop{animation:pop .18s ease-out}
+@keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
+.reveal{animation:fu .25s ease-out}
+.xfade{display:inline-grid}
+.xfade>span{grid-area:1/1;opacity:0;transition:opacity .15s ease}
+.xfade>.on{opacity:1}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
   .ai{animation:fu .15s ease forwards!important}
@@ -165,5 +171,8 @@ html:has(.toast){scroll-padding-bottom:calc(160px + env(safe-area-inset-bottom))
   .av{transition:box-shadow .15s ease!important}
   .bump{animation:fu .2s ease!important}
   .pulse,.spin{animation:none!important}
+  .pop{animation:fu .15s ease!important}
+  .reveal{animation:fu .15s ease!important}
+  .xfade>span{transition:opacity .15s ease!important}
 }
 `;

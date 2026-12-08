@@ -77,10 +77,13 @@ Icons come from `lucide-react`.
 | `.bump` / `bmp`                     | Scale 1 to 1.3 to 1, .5s                                                         | Streak flame in the header when it increments                 |
 | `.pulse` / `pl`                     | Opacity 1 to .4, 1.5s infinite                                                   | Loading placeholders                                          |
 | `.spin` / `spin`                    | 360deg rotation, 1s linear infinite                                              | Refresh icon while busy                                       |
+| `.pop` / `pop`                      | Scale 1 to 1.12 to 1, .18s ease-out                                              | Check mark on a team just picked                              |
+| `.reveal` / `fu`                    | Fade in, .25s ease-out                                                           | Recap and Weekly Wrap content when it arrives                 |
+| `.xfade`                            | Two stacked icons, opacity cross-fade .15s                                       | Roster position arrows                                        |
 | `transition: all .2s`               | On `.chip`, `.trow`; `box-shadow .2s` on `.av`                                   | Press/selected feedback                                       |
 | Inline `transition: width .6s ease` | Streak progress bar                                                              | `StreakDrawer.jsx`                                            |
 
-Reduced motion: every animated class has its own reduced version. `.ai`, `.sheet` and `.toast` become a plain .15s fade, `.bump` a .2s fade with no scaling, `.pulse` and `.spin` stand still, and `.chip`, `.trow` and `.av` keep only a .15s color or shadow change. One global `@media (prefers-reduced-motion: reduce)` rule stays as a safety net: it sets other animation and transition durations to .01ms (including the inline streak bar), runs animations once, and removes delays and smooth scroll.
+Reduced motion: every animated class has its own reduced version. `.ai`, `.sheet` and `.toast` become a plain .15s fade, `.bump` a .2s fade with no scaling, `.pop` and `.reveal` a .15s fade, `.xfade` keeps its .15s opacity change, `.pulse` and `.spin` stand still, and `.chip`, `.trow` and `.av` keep only a .15s color or shadow change. One global `@media (prefers-reduced-motion: reduce)` rule stays as a safety net: it sets other animation and transition durations to .01ms (including the inline streak bar), runs animations once, and removes delays and smooth scroll.
 
 ### Known gaps vs. the rules below
 
@@ -88,6 +91,7 @@ Reduced motion: every animated class has its own reduced version. `.ai`, `.sheet
 - The streak bar width transition is set with an **inline style**.
 - The whole stylesheet is injected as `<style>{CSS}</style>` in `App.jsx`, and `vercel.json` allows `style-src 'unsafe-inline'`. Removing `unsafe-inline` means moving CSS to a real stylesheet and replacing inline-style animation hooks (use classes or data attributes).
 - Tap targets under 44px: `.share-btn` (min 32), and small text and pill buttons that set no 44px size (Onboarding back, remove and filter buttons, the Roster position toggle, the Schedule view toggle and text button, the Team Home text button, and the refresh button).
+- Motion here uses only `transform` and `opacity`, so the recap and Weekly Wrap reveal is a fade rather than the wipe in principle 4, and the roster arrow cross-fade has no blur (principle 3).
 - Phones have no hover, so toasts can't be paused the way they can on desktop; tapping one may pause it until you tap elsewhere.
 - Toast auto-dismiss is improved (pause, dismiss button, duration scales with length) but is not claimed to be strictly WCAG 2.2.1 compliant.
 - The player details panel doesn't hold toasts, so one already showing can briefly overlap it.

@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import ShareCardSheet from "./ShareCardSheet";
 import TeamHome from "./TeamHome";
 import { SITE_URL } from "../share";
+import { CSS } from "../theme";
 import { pick } from "../test/fakeApi";
 
 const PNG =
@@ -174,6 +175,50 @@ describe("the sheet as a dialog", () => {
   it("has no animation of its own: it reuses the sheet's fade", () => {
     open();
     expect(screen.getByRole("dialog")).toHaveClass("sheet");
+  });
+});
+
+describe("small phones: the sheet scrolls and Share stays reachable", () => {
+  it("the picture and notes scroll in their own body; the button sits outside it, in the footer", async () => {
+    setNav({ share: vi.fn().mockResolvedValue(), canShare: () => true });
+    open();
+    await screen.findByRole("img");
+    const body = screen.getByTestId("share-body");
+    const button = shareButton("Share picture");
+    expect(screen.getByRole("dialog")).toHaveClass("share-sheet");
+    expect(body).toContainElement(screen.getByRole("img"));
+    expect(body).not.toContainElement(button);
+    expect(button.parentElement).toHaveClass("share-foot");
+  });
+
+  it("the Close button stays in the header row with the title, outside the scrolling body", () => {
+    open();
+    const close = screen.getByRole("button", { name: "Close share" });
+    expect(close.parentElement).toContainElement(screen.getByRole("heading", { name: "Share this recap" }));
+    expect(screen.getByTestId("share-body")).not.toContainElement(close);
+  });
+
+  it("a failed share shows its message beside the button, not inside the scrolling part", async () => {
+    open();
+    await screen.findByRole("img");
+    fireEvent.click(shareButton("Share text"));
+    const alert = await screen.findByRole("alert");
+    expect(screen.getByTestId("share-body")).not.toContainElement(alert);
+    expect(alert.parentElement).toBe(shareButton("Share text").parentElement);
+  });
+
+  // This only checks the stylesheet text (jsdom does no layout). Whether the sheet really scrolls and clears the
+  // home bar needs a check on a real phone.
+  it("its stylesheet caps the height to the visible viewport and keeps the footer clear of the home bar", () => {
+    const rule = name => CSS.match(new RegExp(`${name.replace(/\./g, "\\.")}\\{([^}]*)\\}`))?.[1] ?? "";
+    expect(rule(".sheet.share-sheet")).toMatch(/max-height:88vh;max-height:min\(88vh,88dvh\)/); // old browsers keep 88vh
+    expect(rule(".sheet.share-sheet")).toMatch(/flex-direction:column/);
+    expect(rule(".sheet.share-sheet")).toMatch(/overflow:hidden/);
+    expect(rule(".sheet.share-sheet")).toMatch(/padding-bottom:0(;|$)/); // the footer supplies the bottom space
+    expect(rule(".share-foot")).toMatch(/padding:10px 0 calc\(16px \+ env\(safe-area-inset-bottom\)\)/);
+    expect(rule(".share-body")).toMatch(/overflow-y:auto/);
+    expect(rule(".share-body")).toMatch(/min-height:0/);
+    expect(rule(".share-foot")).toMatch(/env\(safe-area-inset-bottom\)/);
   });
 });
 

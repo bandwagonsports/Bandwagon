@@ -81,6 +81,58 @@ describe("/api/scores", () => {
     expect(good.headers["cache-control"]).toBe("s-maxage=300, stale-while-revalidate=300");
   });
 
+  describe("soccer: Champions League requests", () => {
+    const UCL = "soccer/uefa.champions/teams/359";
+    const LEAGUE = {
+      "soccer/eng.1/teams?limit=1000": teamList([{ id: "359", displayName: "Arsenal", shortDisplayName: "Arsenal" }]),
+      "soccer/eng.1/teams/359/schedule": { events: [] },
+      "soccer/eng.1/teams/359/schedule?fixture=true": { events: [] },
+    };
+    const get = async extra => {
+      fakeUpstream({ espn: { ...LEAGUE, ...extra } });
+      return call(api.scores, "/api/scores?teamId=359&sport=ENG1");
+    };
+
+    it.each([
+      ["a 500 on the finished games", { [`${UCL}/schedule`]: () => json({}, 500) }],
+      ["a 503 on the upcoming games", { [`${UCL}/schedule?fixture=true`]: () => json({}, 503) }],
+      ["a 429 (rate limited)", { [`${UCL}/schedule`]: () => json({}, 429) }],
+      ["a 403 (blocked)", { [`${UCL}/schedule?fixture=true`]: () => json({}, 403) }],
+      [
+        "a timeout",
+        {
+          [`${UCL}/schedule`]: () => {
+            throw new DOMException("The operation was aborted.", "AbortError");
+          },
+        },
+      ],
+      ["a 200 that isn't JSON", { [`${UCL}/schedule`]: () => new Response("<html>Oops</html>", { status: 200 }) }],
+      [
+        "a network error",
+        {
+          [`${UCL}/schedule`]: () => {
+            throw new TypeError("fetch failed");
+          },
+        },
+      ],
+    ])("%s marks the schedule incomplete and cached only briefly", async (_, extra) => {
+      const res = await get(extra);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.scheduleIncomplete).toBe(true);
+      expect(res.headers["x-bandwagon-partial"]).toBe("1");
+      expect(res.headers["cache-control"]).toBe("s-maxage=60");
+    });
+
+    it.each([
+      ["a 404 (club not in the competition)", { [`${UCL}/schedule`]: () => json({}, 404) }],
+      ["an empty list", { [`${UCL}/schedule`]: { events: [] }, [`${UCL}/schedule?fixture=true`]: { events: [] } }],
+    ])("%s does not", async (_, extra) => {
+      const res = await get(extra);
+      expect(res.body.scheduleIncomplete).toBe(false);
+      expect(res.headers["x-bandwagon-partial"]).toBeUndefined();
+    });
+  });
+
   describe("malformed ESPN data", () => {
     it("skips broken events and keeps the good ones", async () => {
       const junk = [

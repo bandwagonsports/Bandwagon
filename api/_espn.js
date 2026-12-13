@@ -48,7 +48,7 @@ async function espnPath(leaguePath, path) {
       signal: ctl.signal,
       headers: { Accept: "application/json" },
     });
-    if (!res.ok) throw new Error(`ESPN ${leaguePath}${path} -> ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`ESPN ${leaguePath}${path} -> ${res.status}`), { status: res.status });
     return await res.json();
   } finally {
     clearTimeout(timer);
@@ -241,13 +241,22 @@ export async function getTeamData(sport, teamId) {
   const L = LEAGUES[sport];
   const id = String(teamId);
   const optional = p => p.catch(() => null);
+  // Champions League requests: a club that isn't in the competition gets an empty list (or a 404), which is fine.
+  // Any other failure (network error, timeout, bad JSON, 429, 403, 5xx) means we don't know its games there,
+  // so the schedule is marked incomplete.
+  let secondaryFailed = false;
+  const secondary = p =>
+    p.catch(e => {
+      if (e?.status !== 404) secondaryFailed = true;
+      return null;
+    });
   const [sched, info, fixtures, uclDone, uclNext] = await Promise.all([
     espn(sport, `/teams/${id}/schedule`),
     optional(espn(sport, `/teams/${id}`)),
     // Soccer: the plain schedule only has results; upcoming matches come from ?fixture=true
     L.soccer ? optional(espn(sport, `/teams/${id}/schedule?fixture=true`)) : null,
-    L.ucl ? optional(espnPath(UCL, `/teams/${id}/schedule`)) : null,
-    L.ucl ? optional(espnPath(UCL, `/teams/${id}/schedule?fixture=true`)) : null,
+    L.ucl ? secondary(espnPath(UCL, `/teams/${id}/schedule`)) : null,
+    L.ucl ? secondary(espnPath(UCL, `/teams/${id}/schedule?fixture=true`)) : null,
   ]);
 
   const games = mergeSchedules(id, [
@@ -284,7 +293,8 @@ export async function getTeamData(sport, teamId) {
     record,
     recordLabel,
     standing: info?.team?.standingSummary || null, // e.g. "1st in English Premier League", "2nd in NFC East"
-    scheduleIncomplete: !!L.soccer && !Array.isArray(fixtures?.events), // upcoming matches are missing, so "nothing scheduled" isn't known
+    // upcoming matches (or Champions League games) are missing, so "nothing scheduled" isn't known
+    scheduleIncomplete: !!L.soccer && (!Array.isArray(fixtures?.events) || secondaryFailed),
     games,
   };
 }

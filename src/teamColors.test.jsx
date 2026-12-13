@@ -2,14 +2,18 @@
 // without usable colors, and where the accents are used.
 import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { C, teamAccent, headerWashFor, readableOn } from "./theme";
+import { C, teamAccent, headerWashFor, readableOn, badgeLetters } from "./theme";
+import { TeamMark } from "./components/common";
 import { LEGACY_TEAMS } from "./data";
 import { loadSaved } from "./storage";
 import { toTeam } from "../api/_espn";
 import { Header } from "./components/Chrome";
 import MyTeams from "./components/MyTeams";
+import RosterTab from "./components/RosterTab";
+import ScheduleTab from "./components/ScheduleTab";
+import userEvent from "@testing-library/user-event";
 import TeamHome from "./components/TeamHome";
-import { installFakeApi, seedSaved, pick, freshApp } from "./test/fakeApi";
+import { installFakeApi, seedSaved, pick, freshApp, reply } from "./test/fakeApi";
 
 // The test does its own contrast math, so a mistake in theme.js can't hide itself
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -23,6 +27,15 @@ const ratio = (a, b) => {
 };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const asRgb = h => `rgb(${rgb(h).join(", ")})`;
+// jsdom reports an element's color as "rgb(r, g, b)" (or the hex as written)
+const hexOf = c =>
+  c.startsWith("#")
+    ? c
+    : `#${c
+        .match(/\d+/g)
+        .slice(0, 3)
+        .map(n => Number(n).toString(16).padStart(2, "0"))
+        .join("")}`;
 
 const STEPS = [0, 51, 102, 153, 204, 255];
 const hex = v => v.toString(16).padStart(2, "0");
@@ -65,6 +78,61 @@ describe("contrast sweep over every team color", () => {
       ["#ffffff", "#000000", "#a5acaf", color].map(alt => [color, readableOn(color, alt)]),
     ).filter(([bg, fg]) => ratio(rgb(fg), rgb(bg)) < 4.5);
     expect(failing).toEqual([]);
+  });
+
+  // Badge letters (the in-app circle and the share picture) aim for 7:1; on a mid-tone color the best of
+  // black and white is used, which can't be worse than about 4.58:1.
+  it("badge letters: 7:1, or the best black or white can do, never under 4.5:1", () => {
+    const alternates = ["#ffffff", "#000000", "#a5acaf", "#ffb612"];
+    const failing = EVERY_COLOR.flatMap(color =>
+      [...alternates, color].map(alt => {
+        const fg = badgeLetters(color, alt);
+        const best = Math.max(ratio(rgb("#ffffff"), rgb(color)), ratio(rgb("#000000"), rgb(color)));
+        const got = ratio(rgb(fg), rgb(color));
+        return got >= 4.5 && got >= Math.min(7, best) - 0.001 ? null : `${color}/${alt}: ${got.toFixed(2)}`;
+      }),
+    ).filter(Boolean);
+    expect(failing).toEqual([]);
+  });
+
+  it("the in-app team circle uses the badge letter color", () => {
+    render(<TeamMark t={{ color: "#004c54", accent: "#a5acaf", abbr: "PHI", name: "Eagles" }} />);
+    const mark = screen.getByText("PHI");
+    expect(ratio(rgb(hexOf(mark.style.color)), rgb("#004c54"))).toBeGreaterThanOrEqual(7);
+  });
+});
+
+// Every team badge uses the same 7:1 letters. Eagles colors are chosen because the plain 4.5:1 rule would
+// leave their grey letters on dark teal at about 4.5:1, so these fail if a screen goes back to readableOn.
+describe("the same badge letters everywhere", () => {
+  const BG = "#004c54";
+  const eagles = pick("NFL", "21");
+  const letters = el => ratio(rgb(hexOf(el.style.color)), rgb(BG));
+
+  it("the header team circles", () => {
+    render(header({}));
+    const circle = screen.getByRole("button", { name: /Eagles/ }).querySelector(".av");
+    expect(letters(circle)).toBeGreaterThanOrEqual(7);
+  });
+
+  it("the Schedule team badge", () => {
+    render(<ScheduleTab team={eagles} tc={BG} ta="#a5acaf" scores={{ games: [] }} now={new Date(2026, 11, 4)} />);
+    expect(letters(screen.getByText(eagles.abbr))).toBeGreaterThanOrEqual(7);
+  });
+
+  it("the Roster player badge and the player card", async () => {
+    const full = {
+      roster: [{ pos: "Quarterbacks", players: [{ id: "1", name: "Jalen Hurts", position: "QB", number: "1" }] }],
+    };
+    installFakeApi({ roster: () => reply(full) });
+    render(<RosterTab teamKey="NFL:21" team={eagles} sport="NFL" tc={BG} ta="#a5acaf" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Quarterbacks/ }));
+    const row = await screen.findByRole("button", { name: /Jalen Hurts/ });
+    expect(letters(within(row).getByText("#1"))).toBeGreaterThanOrEqual(7);
+    await user.click(row);
+    const dialog = await screen.findByRole("dialog");
+    expect(letters(within(dialog).getAllByText("#1")[0])).toBeGreaterThanOrEqual(7);
   });
 });
 

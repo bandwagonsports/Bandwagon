@@ -84,6 +84,12 @@ export function readableOn(bg, fg, min = 4.5) {
   return (readableCache[k] = best);
 }
 
+// Letters on a team badge (the in-app circle and the share picture). Small bold letters on a saturated team color
+// looked dim at the bare 4.5:1 minimum, so these aim for 7:1. A mid-tone badge color can't reach 7:1 with either
+// white or black; there the best of the two is used, which is never under 4.58:1.
+export const BADGE_MIN = 7;
+export const badgeLetters = (bg, accent) => readableOn(bg, accent, BADGE_MIN);
+
 // The red "WHAT YOU MISSED" pill background: red at 20% over the card, as a solid color. (It used to be
 // translucent, so it picked up the team color behind it and its text, at 4.6:1 on a plain card, dropped
 // below 4.5:1 on almost any team color.)
@@ -164,6 +170,9 @@ input::placeholder{color:${C.dusty};opacity:.8}
 .share-btn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:${C.gold};padding:6px 4px;min-height:32px}
 .backdrop{position:fixed;inset:0;z-index:90;background:#0008}
 .sheet{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;max-height:88vh;overflow-y:auto;z-index:100;background:${C.bgCard};border-radius:18px 18px 0 0;border:1px solid ${C.dusty}33;padding:18px 18px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -8px 40px #000c;animation:su .25s ease}
+.sheet.share-sheet{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0;max-height:88vh;max-height:min(88vh,88dvh)}
+.share-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.share-foot{flex:none;padding:10px 0 calc(16px + env(safe-area-inset-bottom));background:${C.bgCard}}
 .sheet h3{font-size:11px;font-weight:800;color:${C.dusty};letter-spacing:1px;margin:20px 0 8px;font-family:${BODY_FONT}}
 .sheet p{font-size:13px;line-height:1.55;color:${C.dusty};font-family:${BODY_FONT}}
 .sheet a{color:${C.gold}}

@@ -2,7 +2,7 @@
 // Search filters across every position; tapping a player opens a card with ESPN's details.
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
-import { C, BODY_FONT, HEAD_FONT, readableOn } from "../theme";
+import { C, BODY_FONT, HEAD_FONT, badgeLetters } from "../theme";
 import { sportLabel, isSoccer } from "../data";
 import { fetchJSONWithTimeout } from "../net";
 import { useDialog, Shimmer } from "./common";
@@ -115,7 +115,7 @@ export default function RosterTab({ teamKey, team, sport, tc, ta }) {
           justifyContent: "center",
           fontSize: 11,
           fontWeight: 900,
-          color: readableOn(tc, ta),
+          color: badgeLetters(tc, ta),
           flexShrink: 0,
         }}
       >
@@ -318,7 +318,7 @@ function PlayerSheet({ p, group, team, tc, ta, onClose, returnFocusRef }) {
               justifyContent: "center",
               fontSize: 16,
               fontWeight: 900,
-              color: readableOn(tc, ta),
+              color: badgeLetters(tc, ta),
               flexShrink: 0,
             }}
           >

@@ -1,7 +1,7 @@
 // The share picture: what goes on it (cardModel) and how it is drawn (drawCard, on a canvas, on the phone).
 // It is built only from the team, its public scores and the recap already on screen. It never reads saved
 // data (no check-in streak, no other teams), and drawing makes no network request.
-import { C, readableOn, teamAccent, washFor } from "./theme.js";
+import { C, badgeLetters, teamAccent, washFor } from "./theme.js";
 import { sportLabel, isSoccer } from "./data.js";
 import { gameWhen, resultLetter } from "./utils.js";
 import { SITE_URL } from "./share.js";
@@ -174,7 +174,7 @@ export function drawCard(ctx, m) {
     MARGIN + 84,
     150 + 20,
     `900 ${m.abbr.length > 3 ? 48 : 58}px ${HEAD}`,
-    readableOn(m.color, m.accent),
+    badgeLetters(m.color, m.accent),
     "center",
   );
   const nameX = MARGIN + 84 * 2 + 36;

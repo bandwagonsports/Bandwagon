@@ -46,7 +46,10 @@ export default function ShareCardSheet({ team, sport, scores, recap, now, onClos
 
   function share() {
     // No waiting before this call: the share menu must start straight from the tap
-    const item = { ...recapShare(team, sport, scores?.lastGame, recap), files: picture ? [card.file] : undefined };
+    const item = {
+      ...recapShare(team, sport, scores?.lastGame, model?.recapDropped ? "" : recap),
+      files: picture ? [card.file] : undefined,
+    };
     shareOrCopy(item).then(result => {
       if (result === "shared") onClose();
       else if (result === "copied") {
@@ -92,8 +95,9 @@ export default function ShareCardSheet({ team, sport, scores, recap, now, onClos
         </div>
 
         <p style={{ marginBottom: 10 }}>
-          The picture has only this team, its public scores (latest result, record and current run) and the AI-written
-          recap. Nothing about you.
+          {model?.recapDropped
+            ? "The picture has only this team and its public scores (latest result, record and current run). The AI-written recap was left off because its scores didn't match the real results. Nothing about you."
+            : "The picture has only this team, its public scores (latest result, record and current run) and the AI-written recap. Nothing about you."}
         </p>
         {note && (
           <p role="status" style={{ marginBottom: 10 }}>

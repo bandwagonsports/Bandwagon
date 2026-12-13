@@ -636,3 +636,47 @@ describe("production needs the shared counter", () => {
     expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
   });
 });
+
+describe("score check on the recap (no extra Gemini call)", () => {
+  // EAGLES_SCHEDULE's latest result is a win; the writer gets the score written backwards, and the checker passes it
+  it("drops a sentence whose score doesn't match the real result, even when the fact checker says PASS", async () => {
+    const wrong = {
+      ...RECAP,
+      whatYouMissed: "The Eagles lost 38-39 to Dallas. They are happy.",
+      waterCooler: ["Dallas lost 99-1 to them, wow.", "After that win they are 4-7."],
+    };
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: [geminiAnswer(wrong), geminiAnswer(PASS)] });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.whatYouMissed).toBe("They are happy.");
+    expect(res.body.waterCooler).toBe("- After that win they are 4-7."); // kept only because 4-7 is the team record
+    expect(res.headers["cache-control"]).toBe("s-maxage=300, stale-while-revalidate=600"); // lines were dropped: short cache
+    expect(calls.gemini).toHaveLength(2); // writer + checker only: the score check is plain code
+  });
+
+  it("drops a hot take with a wrong score", async () => {
+    const takes = RECAP.hotTakes.map((t, i) => (i === 0 ? { ...t, take: "They lost 38-39 to Dallas." } : t));
+    fakeUpstream({ espn: ESPN, gemini: [geminiAnswer({ ...RECAP, hotTakes: takes }), geminiAnswer(PASS)] });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.hotTakes.map(t => t.label)).toEqual(["DEFENSE", "COACHING", "MOMENTUM", "OVERALL"]);
+  });
+
+  it("every water-cooler point dropped: the placeholder gets the short cache, not a day", async () => {
+    const wrong = { ...RECAP, waterCooler: ["Dallas lost 99-1 to them, wow."] };
+    fakeUpstream({ espn: ESPN, gemini: [geminiAnswer(wrong), geminiAnswer(PASS)] });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.waterCooler).toBe("Check back after the next game.");
+    expect(res.headers["cache-control"]).toBe("s-maxage=300, stale-while-revalidate=600");
+  });
+
+  it("no recap text and everything else dropped: serves the plain latest-result sentence, not an error", async () => {
+    const wrong = { whatYouMissed: "", hotTakes: [], waterCooler: ["Dallas lost 99-1 to them, wow."] };
+    fakeUpstream({ espn: ESPN, gemini: [geminiAnswer(wrong), geminiAnswer(PASS)] });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.whatYouMissed).toBe("The Philadelphia Eagles won 39-38 at Dallas Cowboys.");
+    expect(res.headers["cache-control"]).toBe("s-maxage=300, stale-while-revalidate=600");
+  });
+});

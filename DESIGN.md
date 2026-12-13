@@ -100,6 +100,9 @@ Reduced motion: every animated class has its own reduced version. `.ai`, `.sheet
 - Page content and footer links can scroll under a visible toast.
 - The record fallback in `api/_espn.js` (`recordFromGames`, used when ESPN sends no record) counts preseason games. The share picture's win/loss run already leaves them out.
 - Preseason is marked by ESPN's season type, but only `?seasontype=1` returned it in December; what the default schedule returns during preseason months is unconfirmed. Confirm in August (NFL, NBA, NHL) and during spring training (MLB) that those games are marked and kept out of the run.
+- The recap score check (`api/_scorecheck.js`) never treats a number pair that matches the team's record as a game score, so a made-up result that happens to equal the record (for example "lost 4-8" when the record is 4-8) passes.
+- Soccer penalty-shootout scores are not checked against a shootout result: ESPN's final score is the score before penalties, so a recap that writes a shootout score (for example "won 5-4 on penalties") is judged against the level score and dropped, and a level score that was settled on penalties is only described as "finished" in the fallback sentence.
+- Scores written as words or with other separators ("38 to 39", "38:39") are not detected, so they are not checked.
 
 ## 2. UX and motion principles
 

@@ -26,7 +26,7 @@ const clean = s =>
 /** Text for the "What you missed" recap. */
 export function recapShare(team, sport, lastGame, recap) {
   const head = lastGame ? `${team.name}: ${scoreLine(lastGame, sport)}` : `${team.name} catch-up`;
-  return { title: `${team.name} recap`, text: `${head}\n\n${clean(recap)}\n\n${FOOTER}` };
+  return { title: `${team.name} recap`, text: [head, clean(recap), FOOTER].filter(Boolean).join("\n\n") };
 }
 
 /** Text for one graded hot take. */

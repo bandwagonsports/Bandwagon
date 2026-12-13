@@ -219,3 +219,27 @@ describe("opened from What You Missed", () => {
     expect(screen.queryByRole("button", { name: /Share/ })).not.toBeInTheDocument();
   });
 });
+
+describe("recap with a wrong score", () => {
+  const wrong = { ...last, teamScore: 38, oppScore: 39, result: "L", opponent: "Arizona Cardinals", oppAbbr: "ARI" };
+  const live = { games: [wrong], lastGame: wrong, record: "4-8", recordLabel: "Season overall" };
+  const BAD = "The Eagles dropped a tight 39-38 heartbreaker to the Arizona Cardinals.";
+
+  it("says the recap was left off, and the picture's description has no recap", async () => {
+    setNav({ share: vi.fn().mockResolvedValue(), canShare: () => true });
+    open({ scores: live, recap: BAD });
+    const img = await screen.findByRole("img");
+    expect(img.getAttribute("alt")).not.toMatch(/Recap:|AI-written/);
+    expect(img.getAttribute("alt")).toMatch(/LOSS 38–39 vs ARI.*Not affiliated/);
+    expect(screen.getByText(/recap was left off because its scores didn't match/)).toBeInTheDocument();
+  });
+
+  it("the text that is shared does not carry the wrong recap either", async () => {
+    const share = vi.fn().mockResolvedValue();
+    setNav({ share, canShare: () => true });
+    open({ scores: live, recap: BAD });
+    await screen.findByRole("img");
+    fireEvent.click(shareButton("Share picture"));
+    expect(share.mock.calls[0][0].text).not.toMatch(/heartbreaker/);
+  });
+});

@@ -405,3 +405,61 @@ describe("buildShareCard", () => {
     vi.useRealTimers();
   });
 });
+
+// ── A recap with a wrong score is left off the picture ───────────────────
+describe("cardModel: recap score guard", () => {
+  // The live Eagles case: 39-38 win over Dallas, 38-39 loss at Arizona (team score first), 4-8 on the season
+  const dal = game("d", 1, "W", { teamScore: 39, oppScore: 38, opponent: "Dallas Cowboys", oppAbbr: "DAL" });
+  const ari = game("a", 6, "L", {
+    teamScore: 38,
+    oppScore: 39,
+    homeAway: "away",
+    opponent: "Arizona Cardinals",
+    oppAbbr: "ARI",
+  });
+  const live = scores([dal, ari], { record: "4-8", recordLabel: "Season overall" });
+  const BAD =
+    "The Eagles had a wild 39-38 win against the Dallas Cowboys recently, but then dropped a tight 39-38 heartbreaker to the Arizona Cardinals. They are 4-8 season overall.";
+  const GOOD =
+    "The Eagles had a wild 39-38 win against the Dallas Cowboys recently, but then lost 38-39 at the Arizona Cardinals. They are 4-8 season overall.";
+  const build = recap => cardModel(eagles, "NFL", live, recap, NOW);
+
+  it("drops the recap but keeps the result, run, record and the affiliation notice", () => {
+    const m = build(BAD);
+    expect(m.recapDropped).toBe(true);
+    expect(m.recap).toBe("");
+    expect(m.result).toMatchObject({ word: "LOSS", line: "38–39 @ ARI" });
+    expect(m.run).toBe("Lost last game");
+    expect(m.record).toBe("Season overall: 4-8");
+    expect(m.notice).toBe("Not affiliated with any team or league");
+    expect(m.alt).not.toContain("Recap:");
+    expect(m.alt).not.toContain("AI-written");
+  });
+
+  it("keeps a recap whose scores are team-first and match, and a record like 4-8", () => {
+    const m = build(GOOD);
+    expect(m.recapDropped).toBe(false);
+    expect(m.recap).toBe(GOOD);
+    expect(m.notice).toBe("AI-written recap · Not affiliated with any team or league");
+  });
+
+  it("draws no 'WHAT YOU MISSED' heading or recap, and centers what is left (no big gap)", () => {
+    const { texts } = draw(build(BAD));
+    const all = texts.map(t => t.s);
+    expect(all).not.toContain("WHAT YOU MISSED");
+    expect(all.some(s => /heartbreaker|AI-written/.test(s))).toBe(false);
+    expect(all).toContain("Not affiliated with any team or league");
+    const word = texts.find(t => t.s === "LOSS");
+    const record = texts.find(t => t.s.startsWith("Season overall"));
+    // the block sits in the middle of the space between the team band (y 310) and the footer (y 1170)
+    const top = word.y - 110;
+    const bottom = record.y + 10;
+    expect(top - 310).toBeGreaterThan(100);
+    expect(Math.abs(top - 310 - (1170 - bottom))).toBeLessThan(40);
+  });
+
+  it("with a good recap the heading and recap are drawn as before", () => {
+    const all = draw(build(GOOD)).texts.map(t => t.s);
+    expect(all).toContain("WHAT YOU MISSED");
+  });
+});

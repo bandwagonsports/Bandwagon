@@ -245,6 +245,9 @@ test("install: tampered or invalid values fall back to defaults without touching
     { since: "yesterday", until: 5, n: "lots", stop: "yes" },
     { since: { x: 1 }, until: ["2026-12-01"], n: -3, stop: 1 },
     { since: "2026-13-99 <b>", n: NaN },
+    { since: "2026-13-99" }, // right shape, no such month
+    { since: "2026-02-30" }, // no such day
+    { until: "9999-99-99" },
   ]) {
     store.set("bandwagon_v1", JSON.stringify({ ...base, install: bad }));
     const s = loadSaved();

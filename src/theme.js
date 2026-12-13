@@ -174,7 +174,7 @@ input::placeholder{color:${C.dusty};opacity:.8}
 .toast-btn{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;border:none;border-radius:9px;background:none;color:${C.gold};cursor:pointer}
 .toast-action{width:auto;min-width:44px;padding:0 8px;font-weight:800;text-decoration:underline}
 html:has(.toast){scroll-padding-bottom:calc(160px + env(safe-area-inset-bottom))}
-.install{background:${C.bgCard};border:1px solid ${C.gold}88;border-radius:14px;padding:14px;margin-bottom:12px;font-family:${BODY_FONT}}
+.install{background:${C.bgCard};border:1px solid ${C.gold}88;border-radius:14px;padding:14px;margin-top:16px;font-family:${BODY_FONT}}
 .install h2{font-family:${HEAD_FONT};font-size:17px;font-weight:800;color:${C.cream};margin-bottom:4px}
 .install p{font-size:13px;line-height:1.55;color:${C.dusty}}
 .install-actions{display:flex;gap:10px;margin-top:12px}

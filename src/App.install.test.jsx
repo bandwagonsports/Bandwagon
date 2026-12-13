@@ -28,6 +28,8 @@ function chromeOffers() {
     window.dispatchEvent(e);
   });
 }
+// Not drawn at all (not merely hidden from screen readers while a dialog is open)
+const cardDrawn = () => document.querySelector(".install");
 const card = () => screen.queryByRole("region", { name: "Install Bandwagon" });
 
 describe("install card in the app", () => {
@@ -48,11 +50,50 @@ describe("install card in the app", () => {
     expect(card()).toBeInTheDocument();
   });
 
-  it("is not shown during setup, even on a returning device", async () => {
-    localStorage.setItem("bandwagon_v1", JSON.stringify({ v: 2, groups: ["NFL"], picks: [], install: returning }));
+  it("sits after the Home content in the page, so a late card never pushes the page down", async () => {
+    seedSaved({ install: returning });
     render(<App />);
+    const main = await screen.findByRole("main");
     chromeOffers();
-    await screen.findByRole("heading", { name: /pick your\s*sports/i });
+    const c = card();
+    expect(c).toBeInTheDocument();
+    expect(main.contains(c)).toBe(true);
+    expect(main.firstElementChild).not.toBe(c); // something (the Home content) comes before it
+    expect(main.lastElementChild).toBe(c); // and nothing after it
+  });
+
+  it("stays away while the streak panel is open", async () => {
+    seedSaved({ install: returning });
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("main");
+    chromeOffers();
+    expect(card()).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Streak:/ }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(cardDrawn()).toBeNull();
+  });
+
+  it("stays away while the Your teams panel is open", async () => {
+    seedSaved({ install: returning });
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("main");
+    chromeOffers();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Reorder or remove teams" }));
+    expect(screen.getByRole("dialog", { name: "Your teams" })).toBeInTheDocument();
+    expect(cardDrawn()).toBeNull();
+  });
+
+  it("is not shown while adding teams (a different screen from Home)", async () => {
+    seedSaved({ install: returning });
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("main");
+    chromeOffers();
+    await user.click(screen.getByRole("button", { name: "Add teams" }));
+    await screen.findByRole("heading", { name: /pick a\s*sport/i });
     expect(card()).toBeNull();
   });
 

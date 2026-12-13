@@ -1,4 +1,4 @@
-// A small card at the top of Home offering to install Bandwagon (rules in src/install.js).
+// A small card at the bottom of Home offering to install Bandwagon (rules in src/install.js).
 // Not a dialog: it sits in the page, never covers the bottom nav, and never takes keyboard focus by itself.
 // Escape (while focus is on the card) means "Not now". When it goes away with focus on it, focus moves to the page.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";

@@ -600,13 +600,14 @@ export default function Bandwagon() {
             onManage={openManage}
           />
           <main ref={mainRef} tabIndex={-1} style={{ flex: 1, padding: "14px 16px 28px" }}>
+            {content()}
+            {/* After the Home content, so a card that turns up late never pushes the page down under a tap */}
             <InstallPrompt
               show={activeTab === "Home" && allTeams.length > 0 && !adding && !streakOpen && !settingsOpen && !manage}
               install={install}
               setInstall={setInstall}
               today={today}
             />
-            {content()}
           </main>
           <BottomNav tabs={TABS} active={activeTab} onChange={changeTab} />
           {streakOpen && (

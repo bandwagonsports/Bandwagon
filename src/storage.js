@@ -31,7 +31,13 @@ const own = (obj, k) => typeof k === "string" && Object.hasOwn(obj, k); // so "c
 const text = (v, max) => (typeof v === "string" || typeof v === "number" ? String(v) : "").slice(0, max);
 const arr = v => (Array.isArray(v) ? v : []);
 
-const isDay = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+// A real calendar day, not just the right shape: "2026-13-99" and "2026-02-30" are refused
+const isDay = v => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+};
 
 /** The install card's memory, field by field; anything odd falls back to its default and touches nothing else. */
 export function cleanInstall(v) {

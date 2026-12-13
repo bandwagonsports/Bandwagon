@@ -12,6 +12,7 @@
  */
 import { validTeam, getTeamData } from "./_espn.js";
 import { guard, withinRate, clientIp, PARAMS, unknownTeam } from "./_guard.js";
+import { dropBadScoreSentences, recapScoresOk } from "./_scorecheck.js";
 import { checkRecapRate, geminiAllowed, takeGeminiCall, secondsUntilNextDay } from "./_limits.js";
 
 // Exactly these params, in this order: /api/get-meat?teamId=21&sport=NFL
@@ -295,6 +296,7 @@ You are a casual sports explainer for fans who skip games. Use ONLY the facts yo
 Write in the third person about the team by name ("the Eagles beat the Cowboys"). Never use "we", "our" or "us".
 If the most recent game was more than 14 days ago, don't call it recent: say when it was (e.g. "back in July") or that the season/tournament is over.
 Rounds/stages in parentheses (e.g. "Round of 16") are facts: if a tournament is over, the last stage listed is how far the team got. Never guess a stage that isn't listed. Games marked "Champions League" are cup games, separate from the league record.
+Write every score team-first, exactly as in the facts: the team's own score comes first, even in a loss ("lost 38-39 at Arizona", never "lost 39-38"). Always pair a score with its opponent and whether it was a win or a loss. Never write a score without its opponent.
 You only know final scores, records, opponents, home/away and dates. So never describe how a game unfolded:
 no comebacks, leads, "final minutes", "clutch", quarters/periods/innings, or who played well. Never mention playoffs, standings or travel unless they're in the facts.
 Fill in:
@@ -307,7 +309,7 @@ Never put section titles or labels inside the text.
 const CHECK_RULES = `
 You are a fact checker for a casual sports recap. You get the facts and the recap's lines, each with a field name.
 Flag a line ONLY if it:
-- contradicts the facts (wrong score, opponent, win/loss, record, date, home/away), or
+- contradicts the facts: wrong opponent, win/loss, record, date or home/away, or a wrong score. Check every score and every win/loss/draw claim against the fact lines, one game at a time: the numbers, their ORDER (the team's own score must come first, so "lost 39-38" is wrong when the fact line says L 38-39), the opponent and the result. Or
 - states something the facts can't support: player names, stats, injuries, how a game unfolded (comebacks, leads, final minutes, clutch plays, quarters/periods), playoffs or standings that aren't in the facts, or travel details.
 Do NOT flag opinions, grades, jokes, predictions phrased as opinion ("they need to tighten up"), or style.
 If no line needs fixing, return verdict PASS with an empty fixes list.
@@ -415,9 +417,36 @@ function spellRecord(record, soccer) {
   return "";
 }
 
+// The finished games the writer is told about: tournaments get every match, leagues the last 3
+const factGames = d => (d.games || []).filter(g => g.completed && g.result).slice(d.tournament ? -8 : -3);
+
+/**
+ * Code check (no Gemini call) after the fact checker: drops sentences whose game scores don't match the real
+ * results, team score first (see api/_scorecheck.js). If that leaves the recap empty, says the latest result
+ * in one plain sentence built from the facts instead.
+ */
+export function checkScores(d, recap) {
+  const games = factGames(d);
+  const known = [d.record, d.standing];
+  let { missed, points } = recap;
+  const before = missed;
+  missed = dropBadScoreSentences(missed, games, known);
+  points = points.filter(p => recapScoresOk(p, games, known));
+  if (before && !missed && games.length) {
+    const g = games.at(-1);
+    const verb = g.teamScore > g.oppScore ? "won" : g.teamScore < g.oppScore ? "lost" : "tied";
+    const score = `${g.teamScore}-${g.oppScore}`;
+    missed = `The ${d.teamName} ${verb} ${score} ${g.homeAway === "home" ? `against the ${g.opponent} at home` : `at the ${g.opponent}`}.`;
+  }
+  if (missed !== before || points.length !== recap.points.length) {
+    console.log("[get-meat] score check dropped lines that didn't match the real results");
+  }
+  return { ...recap, missed, points };
+}
+
 export function buildFacts(d, now = new Date()) {
   // Tournaments get every match (so "how far did they get" and goal totals are knowable); leagues get the last 3
-  const done = (d.games || []).filter(g => g.completed && g.result).slice(d.tournament ? -8 : -3);
+  const done = factGames(d);
   const next = (d.games || []).find(g => !g.completed && !g.canceled);
   const result = r => (r === "W" ? "W" : r === "L" ? "L" : "D/T");
   const stage = g => (g.stage ? ` (${g.stage})` : "");
@@ -562,6 +591,9 @@ export default async function handler(req, res) {
     } catch (e) {
       console.error("[get-meat] fact check skipped:", e.message); // keep unchecked text rather than fail
     }
+
+    // Plain code, runs whether or not the fact check did: no recap leaves with a score that doesn't match
+    ({ missed, points } = checkScores(d, { missed, points }));
 
     // A recap with nothing usable is an error, so it isn't cached and the app can retry
     if (!missed && !hotTakes.length && !points.length) throw new Error("Gemini recap was empty");

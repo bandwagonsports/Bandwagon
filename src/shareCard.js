@@ -5,6 +5,7 @@ import { C, readableOn, teamAccent, washFor } from "./theme.js";
 import { sportLabel, isSoccer } from "./data.js";
 import { gameWhen, resultLetter } from "./utils.js";
 import { SITE_URL } from "./share.js";
+import { recapScoresOk } from "../api/_scorecheck.js";
 
 export const CARD_W = 1080;
 export const CARD_H = 1350;
@@ -60,8 +61,12 @@ const dateLabel = (g, now) => {
 
 /** Everything that will be written on the picture, as plain text. Null when there is nothing to share. */
 export function cardModel(team, sport, scores, recap, now = new Date()) {
-  const text = squash(recap);
-  if (!team || !text) return null;
+  const said = squash(recap);
+  if (!team || !said) return null;
+  // The recap goes on the picture only if every game score in it matches the team's real results, team score
+  // first. A picture is saved and shared for good, so a recap with a wrong score is left off, not corrected.
+  const recapDropped = !recapScoresOk(said, scores?.games, [scores?.record, scores?.standing]);
+  const text = recapDropped ? "" : said;
   const g = scores?.lastGame;
   const letter = g && g.teamScore != null ? resultLetter(g.result, sport) : "";
   const result = WORD[letter]
@@ -85,7 +90,8 @@ export function cardModel(team, sport, scores, recap, now = new Date()) {
     run,
     record,
     recap: text,
-    notice: "AI-written recap · Not affiliated with any team or league",
+    recapDropped,
+    notice: `${text ? "AI-written recap · " : ""}Not affiliated with any team or league`,
     site: SITE_URL.replace(/^https?:\/\/(www\.)?/, ""),
   };
   model.alt = [
@@ -93,7 +99,7 @@ export function cardModel(team, sport, scores, recap, now = new Date()) {
     result && `${result.word} ${result.line}, ${result.date}.`,
     run && `${run}.`,
     record && `${record}.`,
-    `Recap: ${text}`,
+    text && `Recap: ${text}`,
     `${model.notice}. ${model.site}`,
   ]
     .filter(Boolean)
@@ -180,8 +186,15 @@ export function drawCard(ctx, m) {
   text(name === m.name ? name : name + "…", nameX, 150, `900 ${size}px ${HEAD}`, C.cream);
   text(m.league, nameX, 210, `600 36px ${BODY}`, C.dusty);
 
-  // Result, run, record
+  // Result, run, record. With no recap the block would sit at the top over a big empty gap, so it is centered
+  // between the team band and the footer instead.
   let y = BAND_H + 10;
+  if (!m.recap) {
+    // Height of what is drawn below (top of the big word to just under the last line), then half the spare room
+    const height =
+      (m.result ? 160 + 84 + (m.result.date ? 58 : 0) : 0) + (m.run ? 84 : 0) + (m.record ? (m.run ? 56 : 84) : 0) - 38;
+    if (m.result || m.run || m.record) y += Math.max(0, Math.floor((FOOT_Y - y - height) / 2) - 50);
+  }
   if (m.result) {
     text(m.result.word, MARGIN, (y += 160), `900 150px ${HEAD}`, m.result.color);
     text(m.result.line, MARGIN, (y += 84), `900 76px ${HEAD}`, C.cream);
@@ -190,7 +203,18 @@ export function drawCard(ctx, m) {
   if (m.run) text(m.run, MARGIN, (y += 84), `900 62px ${HEAD}`, C.gold);
   if (m.record) text(m.record, MARGIN, (y += m.run ? 56 : 84), `600 38px ${BODY}`, C.dusty);
 
-  // Recap: the largest size that fits, and "…" only as a last resort
+  // Recap: the largest size that fits, and "…" only as a last resort. None when it was left off the picture.
+  if (m.recap) drawRecap(ctx, m, text, y);
+
+  // Footer: the disclosures live in the picture itself, because a shared image travels without its caption
+  text(m.notice, MARGIN, FOOT_Y + 62, `600 29px ${BODY}`, C.dusty);
+  text("BANDWAGON", MARGIN, FOOT_Y + 138, `900 46px ${HEAD}`, C.gold);
+  text(m.site, W - MARGIN, FOOT_Y + 138, `600 40px ${BODY}`, C.cream, "right");
+}
+
+function drawRecap(ctx, m, text, startY) {
+  const W = CARD_W;
+  let y = startY;
   text("WHAT YOU MISSED", MARGIN, (y += 86), `600 30px ${BODY}`, C.dusty);
   const top = y + 24;
   const room = FOOT_Y - 30 - top;
@@ -216,11 +240,6 @@ export function drawCard(ctx, m) {
     lines[fit - 1] = last.replace(/[\s.,;:!?-]+$/, "") + "…";
   }
   lines.forEach((l, i) => text(l, MARGIN, top + chosen.lh * (i + 1) - 14, `400 ${chosen.px}px ${BODY}`, C.cream));
-
-  // Footer: the disclosures live in the picture itself, because a shared image travels without its caption
-  text(m.notice, MARGIN, FOOT_Y + 62, `600 29px ${BODY}`, C.dusty);
-  text("BANDWAGON", MARGIN, FOOT_Y + 138, `900 46px ${HEAD}`, C.gold);
-  text(m.site, W - MARGIN, FOOT_Y + 138, `600 40px ${BODY}`, C.cream, "right");
 }
 
 function dataUrlToFile(dataUrl, name) {

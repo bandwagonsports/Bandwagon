@@ -636,3 +636,20 @@ describe("production needs the shared counter", () => {
     expect((await call(api.meat, URL_OK)).statusCode).toBe(200);
   });
 });
+
+describe("score check on the recap (no extra Gemini call)", () => {
+  // EAGLES_SCHEDULE's latest result is a win; the writer gets the score written backwards, and the checker passes it
+  it("drops a sentence whose score doesn't match the real result, even when the fact checker says PASS", async () => {
+    const wrong = {
+      ...RECAP,
+      whatYouMissed: "The Eagles lost 38-39 to Dallas. They are happy.",
+      waterCooler: ["Dallas lost 99-1 to them, wow.", "Still 4-7 overall."],
+    };
+    const { calls } = fakeUpstream({ espn: ESPN, gemini: [geminiAnswer(wrong), geminiAnswer(PASS)] });
+    const res = await call(api.meat, URL_OK);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.whatYouMissed).toBe("They are happy.");
+    expect(res.body.waterCooler).toBe("- Still 4-7 overall.");
+    expect(calls.gemini).toHaveLength(2); // writer + checker only: the score check is plain code
+  });
+});

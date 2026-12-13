@@ -62,18 +62,18 @@ function mixHex(a, b, t) {
   );
 }
 // Team accent text on the team color: keeps the accent when it's readable, otherwise nudges it
-// lighter or darker (whichever needs the smaller change) until it reaches 4.5:1.
+// lighter or darker (whichever needs the smaller change) until it reaches 4.5:1 (or `min`).
 const readableCache = {};
-export function readableOn(bg, fg) {
-  const k = bg + fg;
+export function readableOn(bg, fg, min = 4.5) {
+  const k = bg + fg + min;
   if (readableCache[k]) return readableCache[k];
   let best = fg;
-  if (contrast(fg, bg) < 4.5) {
+  if (contrast(fg, bg) < min) {
     best = null;
     for (let t = 0.05; t <= 1.0001 && !best; t += 0.05) {
       for (const target of ["#ffffff", "#000000"]) {
         const c = mixHex(fg, target, t);
-        if (contrast(c, bg) >= 4.5) {
+        if (contrast(c, bg) >= min) {
           best = c;
           break;
         }
@@ -93,13 +93,43 @@ export const RED_PILL_BG = mixHex(C.bgCard, C.red, 0x33 / 255);
 // The score line sits on the left, where the wash is strongest, so a light team color (gold, white) gets a
 // fainter wash until the line stays at 4.5:1. "00" means none (also for a color we can't read).
 const WASH_STEPS = ["66", "55", "44", "33", "22", "11"];
-export function washFor(color) {
-  if (!/^#[0-9a-f]{6}$/i.test(String(color))) return "00";
-  for (const a of WASH_STEPS) {
-    const strip = mixHex(C.bgCard, color, parseInt(a, 16) / 255);
-    if (contrast(C.dusty, strip) >= 4.5) return a;
-  }
-  return "00";
+const isHex6 = c => /^#[0-9a-f]{6}$/i.test(String(c));
+// Each check is a color that has to stay visible on the wash: `min` is the contrast it needs, and `reach`
+// how much of the wash is left where it actually sits (1 = at its strongest point).
+const STRIP_CHECKS = [{ fg: C.dusty, min: 4.5, reach: 1 }];
+export function washFor(color, { base = C.bgCard, steps = WASH_STEPS, checks = STRIP_CHECKS } = {}) {
+  if (!isHex6(color)) return "00";
+  const passes = a =>
+    checks.every(({ fg, min, reach }) => contrast(fg, mixHex(base, color, (parseInt(a, 16) / 255) * reach)) >= min);
+  return steps.find(passes) || "00";
+}
+
+// The header's team tint is strongest in its top-left corner; the team circles and names sit well down the
+// gradient. Measured in Chromium at widths 320-430px with and without a notch, the names get at most 39% of
+// the starting strength and the top of a circle's gold ring 65% (both 430px wide, no notch). The numbers
+// below leave a little room for the grain overlay. Measure again if the header's height or gradient changes.
+const HEADER_CHECKS = [
+  { fg: C.dusty, min: 4.5, reach: 0.42 }, // team names
+  { fg: C.gold, min: 4.5, reach: 0.42 }, // the selected team's name
+  { fg: C.gold, min: 3, reach: 0.67 }, // selected and keyboard focus rings
+];
+const HEADER_STEPS = ["cc", "bb", "aa", "99", "88", "77", ...WASH_STEPS];
+export const headerWashFor = color => washFor(color, { base: C.bg, steps: HEADER_STEPS, checks: HEADER_CHECKS });
+
+// A color with a visible hue: not black, white or a grey (including the "#3a4450" used when ESPN sends none)
+function hasHue(c) {
+  if (!isHex6(c)) return false;
+  const rgb = hexRgb(c);
+  const max = Math.max(...rgb);
+  const spread = max - Math.min(...rgb);
+  return spread >= 20 && spread / max >= 0.3;
+}
+
+// A team's decorative accent (card stripe, header line, card border): its main color if that has a hue,
+// otherwise its alternate, lightened until it shows up on the dark surfaces (3:1). Neutral if neither does.
+export function teamAccent(color, alternate) {
+  const hue = [color, alternate].find(hasHue);
+  return hue ? readableOn(C.bgCard, hue, 3) : C.dusty;
 }
 
 // ─── CSS ──────────────────────────────────────────────────────────────────

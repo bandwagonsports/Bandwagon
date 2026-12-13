@@ -1,7 +1,7 @@
 // App frame: header (streak, settings, team switcher), bottom tab bar, and the "Updated · Refresh" line.
 import { forwardRef, useEffect, useRef } from "react";
 import { Home, CalendarDays, Users, MessageCircle, Settings, RefreshCw, LayoutGrid, Plus, WifiOff } from "lucide-react";
-import { C, GRAIN, BODY_FONT, readableOn } from "../theme";
+import { C, GRAIN, BODY_FONT, readableOn, headerWashFor } from "../theme";
 import { sportLabel } from "../data";
 import { timeAgo } from "../utils";
 import { teamAbbr } from "./common";
@@ -9,6 +9,7 @@ import { teamAbbr } from "./common";
 export const Header = forwardRef(function Header(
   {
     tint,
+    edge,
     streak,
     checkedIn,
     bumping,
@@ -28,8 +29,9 @@ export const Header = forwardRef(function Header(
     <header
       style={{
         padding: "calc(16px + env(safe-area-inset-top)) 16px 12px",
-        background: `linear-gradient(160deg, ${tint}cc 0%, ${C.bg} 70%)`,
-        borderBottom: `1px solid ${C.dusty}22`,
+        background: `linear-gradient(160deg, ${tint}${headerWashFor(tint)} 0%, ${C.bg} 70%)`,
+        // The team's accent line; a plain divider on the "All" view
+        borderBottom: edge ? `2px solid ${edge}` : `1px solid ${C.dusty}22`,
         position: "relative",
       }}
     >
@@ -204,7 +206,6 @@ function TeamSwitcher({ teams, curKey, onPick, onAdd, onManage }) {
                 background: x.t.color,
                 color: readableOn(x.t.color, x.t.accent),
                 boxShadow: on ? ring(C.gold) : "none",
-                opacity: on || curKey === "all" ? 1 : 0.75,
               }}
             >
               {teamAbbr(x.t)}

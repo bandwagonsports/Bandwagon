@@ -168,3 +168,40 @@ describe("TeamHome uses it", () => {
     expect(alpha(light)).toBeLessThan(alpha(dark));
   });
 });
+
+// ── 3. Today's square in the calendar ───────────────────────────────────
+describe("today's calendar square", () => {
+  /** Today's cell (December 4, a loss) for a team color. */
+  const todayCell = async tc => {
+    const view = render(
+      <ScheduleTab
+        team={pick("NFL", "21")}
+        tc={tc}
+        ta="#000000"
+        scores={{ games: GAMES, record: "1-1" }}
+        now={new Date(2026, 11, 4, 12)}
+      />,
+    );
+    const toggle = screen.queryByRole("button", { name: /Calendar/ });
+    await userEvent.setup().click(toggle);
+    const el = cell(4);
+    const found = { background: el.style.background, border: el.style.border };
+    view.unmount();
+    return found;
+  };
+  const css = h => `rgb(${rgb(h).join(", ")})`;
+
+  it("is the same dark surface for any team color, still outlined in gold", async () => {
+    for (const tc of ["#ffffff", "#ffdf00", "#e31837", "#000000"]) {
+      const { background, border } = await todayCell(tc);
+      expect(background, tc).toBe(css(C.bgDeep));
+      expect(border, tc).toBe(`1px solid ${css(C.gold)}`);
+    }
+  });
+
+  it("keeps the day number and every result marker readable on that surface", () => {
+    expect(ratio(rgb(C.gold), rgb(C.bgDeep))).toBeGreaterThanOrEqual(4.5);
+    for (const marker of [C.green, C.red, C.blue, C.gold])
+      expect(ratio(rgb(marker), rgb(C.bgDeep)), marker).toBeGreaterThanOrEqual(3);
+  });
+});

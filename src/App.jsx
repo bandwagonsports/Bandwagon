@@ -1,6 +1,6 @@
 // Bandwagon: app state, data loading, and which screen to show. The pieces live in src/components.
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { C, CSS, HEAD_FONT } from "./theme";
+import { C, CSS, HEAD_FONT, teamAccent } from "./theme";
 import { BADGES, TABS, groupOf } from "./data";
 import { dayKey, refreshAllowed } from "./utils";
 import { loadSaved, saveState, clearSaved, EMPTY, streakToday, streakAfterCheckIn } from "./storage";
@@ -573,6 +573,7 @@ export default function Bandwagon() {
           <Header
             ref={streakBtnRef}
             tint={isAll ? C.blue : tc}
+            edge={team ? teamAccent(team.color, team.accent) : undefined}
             streak={streak}
             checkedIn={checkedIn}
             bumping={bumping}

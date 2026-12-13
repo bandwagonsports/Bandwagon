@@ -1,0 +1,199 @@
+// Team accent colors: contrast over the whole range of colors ESPN could send, the fallbacks for teams
+// without usable colors, and where the accents are used.
+import { describe, it, expect } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { C, teamAccent, headerWashFor, readableOn } from "./theme";
+import { LEGACY_TEAMS } from "./data";
+import { loadSaved } from "./storage";
+import { toTeam } from "../api/_espn";
+import { Header } from "./components/Chrome";
+import MyTeams from "./components/MyTeams";
+import TeamHome from "./components/TeamHome";
+import { installFakeApi, seedSaved, pick, freshApp } from "./test/fakeApi";
+
+// The test does its own contrast math, so a mistake in theme.js can't hide itself
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const lum = c =>
+  c
+    .map(v => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const asRgb = h => `rgb(${rgb(h).join(", ")})`;
+
+const STEPS = [0, 51, 102, 153, 204, 255];
+const hex = v => v.toString(16).padStart(2, "0");
+const GRID = STEPS.flatMap(r => STEPS.flatMap(g => STEPS.map(b => `#${hex(r)}${hex(g)}${hex(b)}`)));
+const KNOWN = Object.values(LEGACY_TEAMS)
+  .flat()
+  .flatMap(t => [t.color, t.accent]);
+const EVERY_COLOR = [...new Set([...GRID, ...KNOWN, "#3a4450", C.blue])];
+const BAD = [undefined, null, "", "red", "#fff", "#12345g", "004c54"];
+
+// Measured in Chromium (widths 320-430px, with and without a notch): how much of the header gradient's
+// starting strength is left behind the team names, and behind the top of the circles' focus/selected ring.
+const BEHIND_LABELS = 0.31 / 0.8;
+const BEHIND_RING = 0.517 / 0.8;
+const headerBehind = (color, where) => mix(rgb(C.bg), rgb(color), (parseInt(headerWashFor(color), 16) / 255) * where);
+
+describe("contrast sweep over every team color", () => {
+  it("header: both label colors stay at 4.5:1 behind the team names", () => {
+    const failing = EVERY_COLOR.filter(color =>
+      [C.dusty, C.gold].some(text => ratio(rgb(text), headerBehind(color, BEHIND_LABELS)) < 4.5),
+    );
+    expect(failing).toEqual([]);
+  });
+
+  it("header: the gold selected and focus rings stay at 3:1", () => {
+    const failing = EVERY_COLOR.filter(color => ratio(rgb(C.gold), headerBehind(color, BEHIND_RING)) < 3);
+    expect(failing).toEqual([]);
+  });
+
+  it("accent: 3:1 or better on every dark surface, whichever color it comes from", () => {
+    const alternates = ["#ffffff", "#000000", "#ffb612", "#0b1426"];
+    const failing = EVERY_COLOR.flatMap(color => alternates.map(alt => teamAccent(color, alt))).filter(accent =>
+      [C.bg, C.bgCard, C.bgDeep].some(surface => ratio(rgb(accent), rgb(surface)) < 3),
+    );
+    expect(failing).toEqual([]);
+  });
+
+  it("team letters on their own circle stay at 4.5:1", () => {
+    const failing = EVERY_COLOR.flatMap(color =>
+      ["#ffffff", "#000000", "#a5acaf", color].map(alt => [color, readableOn(color, alt)]),
+    ).filter(([bg, fg]) => ratio(rgb(fg), rgb(bg)) < 4.5);
+    expect(failing).toEqual([]);
+  });
+});
+
+describe("header tint strength", () => {
+  it("dark team colors keep the old strength", () => {
+    for (const color of ["#000000", "#004c54", "#0b2265", "#552583", "#aa0000"])
+      expect(headerWashFor(color), color).toBe("cc");
+  });
+
+  it("very light ones get a fainter tint, but not none", () => {
+    for (const color of ["#ffffff", "#ffdf00"]) {
+      const alpha = parseInt(headerWashFor(color), 16);
+      expect(alpha, color).toBeLessThan(0xcc);
+      expect(alpha, color).toBeGreaterThan(0);
+    }
+  });
+
+  it("an unreadable color gets no tint", () => {
+    for (const bad of BAD) expect(headerWashFor(bad), String(bad)).toBe("00");
+  });
+});
+
+describe("which color the accent comes from", () => {
+  it("keeps a main color that already shows up", () => {
+    expect(teamAccent("#ffb612", "#000000")).toBe("#ffb612");
+  });
+
+  it("lightens a dark main color rather than switching to the alternate", () => {
+    const accent = teamAccent("#0b2265", "#ffb612");
+    const [r, g, b] = rgb(accent);
+    expect(b).toBeGreaterThan(r);
+    expect(b).toBeGreaterThan(g);
+  });
+
+  it("uses the alternate when the main color is black, white or grey", () => {
+    for (const main of ["#000000", "#ffffff", "#333333"]) expect(teamAccent(main, "#ffb612"), main).toBe("#ffb612");
+  });
+
+  it("counts a pale sky blue as a hue", () => {
+    expect(teamAccent("#99c5ea", "#000000")).toBe("#99c5ea");
+  });
+
+  it("falls back to the neutral token when neither color has a hue", () => {
+    expect(teamAccent("#000000", "#ffffff")).toBe(C.dusty);
+    expect(teamAccent("#000000", "#a5acaf")).toBe(C.dusty);
+  });
+
+  it("falls back to the neutral token for missing or malformed colors", () => {
+    for (const bad of BAD) expect(teamAccent(bad, bad), String(bad)).toBe(C.dusty);
+    expect(teamAccent()).toBe(C.dusty);
+    expect(teamAccent(undefined, "#ffb612")).toBe("#ffb612");
+  });
+
+  it("a team ESPN sends without colors ends up neutral", () => {
+    const t = toTeam("NFL", { id: 1, name: "Nobody" });
+    expect(teamAccent(t.color, t.accent)).toBe(C.dusty);
+  });
+
+  it("so does a saved team whose colors are missing", () => {
+    seedSaved({ picks: [{ ...pick("NFL", "21"), color: undefined, accent: "nonsense" }] });
+    const [t] = loadSaved().picks;
+    expect(teamAccent(t.color, t.accent)).toBe(C.dusty);
+  });
+});
+
+const entry = (sport, id) => ({ sp: sport, tid: id, t: pick(sport, id), key: `${sport}:${id}` });
+const header = props => (
+  <Header
+    tint="#004c54"
+    streak={1}
+    teams={[entry("NFL", "21"), entry("NFL", "12")]}
+    curKey="NFL:21"
+    onStreak={() => {}}
+    onSettings={() => {}}
+    onPick={() => {}}
+    {...props}
+  />
+);
+
+describe("where the accents show up", () => {
+  it("the header draws the team's accent line, and a plain divider without one", () => {
+    const accent = teamAccent("#004c54", "#a5acaf");
+    const { unmount } = render(header({ edge: accent }));
+    expect(screen.getByRole("banner").style.borderBottom).toBe(`2px solid ${asRgb(accent)}`);
+    unmount();
+    render(header({}));
+    expect(screen.getByRole("banner").style.borderBottom).toMatch(/^1px solid/);
+  });
+
+  it("the header tint is capped for a light color", () => {
+    render(header({ tint: "#ffffff" }));
+    const alpha = parseInt(headerWashFor("#ffffff"), 16) / 255;
+    const written = screen.getByRole("banner").getAttribute("style");
+    const found = written.match(/rgba\(255, 255, 255, ([\d.]+)\)/);
+    expect(Number(found?.[1])).toBeCloseTo(alpha, 2);
+  });
+
+  it("team circles that aren't selected are not dimmed", () => {
+    render(header({}));
+    const circle = screen.getByRole("button", { name: /Chiefs/ }).querySelector(".av");
+    expect(circle.style.opacity).toBe("");
+  });
+
+  it("My Teams cards have the accent stripe, with the team named in text", () => {
+    render(<MyTeams teams={[entry("NFL", "21")]} scoresMap={{}} onOpen={() => {}} now={new Date(2026, 11, 5)} />);
+    const card = screen.getByRole("button", { name: /Eagles/ });
+    expect(card.style.borderLeft).toBe(`4px solid ${asRgb(teamAccent("#004c54", "#a5acaf"))}`);
+  });
+
+  it("the What You Missed card has the accent border", () => {
+    const view = render(
+      <TeamHome team={pick("NFL", "21")} sport="NFL" tc="#004c54" scores={null} meat={null} now={new Date()} />,
+    );
+    const card = within(view.container).getByRole("heading", { name: "WHAT YOU MISSED" }).closest(".card");
+    expect(card.style.border).toBe(`1px solid ${asRgb(teamAccent("#004c54", "#a5acaf"))}`);
+  });
+
+  it("the app gives the header the line on a team's page, not on the All view", async () => {
+    const App = await freshApp();
+    seedSaved({ groups: ["NFL"], picks: [pick("NFL", "21"), pick("NFL", "12")] });
+    installFakeApi();
+    render(<App />);
+    expect(screen.getByRole("banner").style.borderBottom).toMatch(/^1px solid/);
+    const circles = screen.getByRole("group", { name: "Your teams" });
+    await (
+      await import("@testing-library/user-event")
+    ).default
+      .setup()
+      .click(within(circles).getByRole("button", { name: /Eagles/ }));
+    expect(screen.getByRole("banner").style.borderBottom).toBe(`2px solid ${asRgb(teamAccent("#004c54", "#a5acaf"))}`);
+  });
+});

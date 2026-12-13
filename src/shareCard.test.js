@@ -259,6 +259,24 @@ describe("drawing: every line of text is readable on what is behind it", () => {
     });
   }
 
+  // The letters were drawn at the bare 4.5:1 minimum, which read as dim grey on dark teal ("PHI" on #004c54).
+  // They now get 7:1, or the best black or white can do on a mid-tone color (never under 4.58:1).
+  it("badge letters reach 7:1 on every team color, or the best black or white can do", () => {
+    const short = [];
+    for (const [color, accent] of TEAM_COLORS) {
+      const letters = draw(model({ team: { ...eagles, color, accent } })).texts.find(t => t.s === "PHI");
+      const best = Math.max(ratio(rgb("#ffffff"), rgb(color)), ratio(rgb("#000000"), rgb(color)));
+      const got = ratio(rgb(letters.color), rgb(color));
+      if (got < Math.min(7, best) - 0.001) short.push(`${color}/${accent}: ${got.toFixed(2)}`);
+    }
+    expect(short).toEqual([]);
+  });
+
+  it("PHI on dark teal is no longer dim grey", () => {
+    const letters = draw(model()).texts.find(t => t.s === "PHI");
+    expect(ratio(rgb(letters.color), rgb("#004c54"))).toBeGreaterThanOrEqual(7);
+  });
+
   it("the team-color band is strong for dark colors and fainter for light ones", () => {
     expect(parseInt(bandAlpha("#004c54"), 16)).toBe(0xaa);
     expect(parseInt(bandAlpha("#ffffff"), 16)).toBeLessThan(0x66);

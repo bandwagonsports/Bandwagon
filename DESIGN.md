@@ -26,6 +26,7 @@ Rules in use:
 - Dark UI only. Text is `cream` or `dusty`; never the raw `red`/`blue` as text, use `redText`/`blueText`.
 - `ratingColor()` maps grade letters: A green, B blueText, C gold, anything else redText.
 - Team colors come from data. `readableOn(bg, fg)` nudges a team accent until it reaches 4.5:1 on its background. Always use it for team-colored text.
+- Letters on a team badge (the in-app circle and the share picture) use `badgeLetters(bg, accent)`: 7:1, or the best black or white can do on a mid-tone color (never under 4.58:1). Other team-colored text uses `readableOn` at 4.5:1.
 - Decorative team color (card stripe, header line, "What You Missed" border) comes from `teamAccent(color, alternate)`: 3:1 on the dark surfaces, `dusty` when a team has no usable color. Team color never carries information by itself.
 - A team color behind text is a wash capped by contrast: `washFor` (card title strip) and `headerWashFor` (header tint). Team circles are never dimmed.
 - Surface depth comes from `bgDeep` (nav) < `bg` (page) < `bgCard` (raised), with a very faint SVG grain overlay (`GRAIN`, 3% opacity) on `.card`, `.chip`, `.trow`.
@@ -47,23 +48,24 @@ Rules in use:
 
 ### Components (class names in `theme.js`)
 
-| Class                      | What it is                                                    |
-| -------------------------- | ------------------------------------------------------------- |
-| `.card`                    | Raised `bgCard` surface, radius 14, grain overlay             |
-| `.pill`                    | Small uppercase status tag, 11px bold                         |
-| `.chip`, `.trow`           | Full-width tappable choice / team row, 2px translucent border |
-| `.tcard`                   | Full-width tappable team card                                 |
-| `.btn`                     | Primary button, Barlow Condensed                              |
-| `.icon-btn`                | 44px round icon button                                        |
-| `.text-btn`                | Borderless text button                                        |
-| `.share-btn`               | Small gold inline action                                      |
-| `.av-btn` / `.av`          | 62px-wide avatar button with 48px team circle and label       |
-| `.bottom-nav` / `.bn-btn`  | Fixed bottom tab bar, icon over 11px label                    |
-| `.sheet` + `.backdrop`     | Bottom sheet (max 88vh, scrolls) over a `#0008` scrim         |
-| `.toast-region` / `.toast` | Gold-bordered toast above the nav; behavior below             |
-| `.install`                 | "Install Bandwagon" card at the bottom of Home; see below     |
-| `.footer`                  | Legal links, 11-12px, dusty/cream                             |
-| `.sr-only`                 | Screen-reader-only text                                       |
+| Class                      | What it is                                                                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.card`                    | Raised `bgCard` surface, radius 14, grain overlay                                                                                                                 |
+| `.pill`                    | Small uppercase status tag, 11px bold                                                                                                                             |
+| `.chip`, `.trow`           | Full-width tappable choice / team row, 2px translucent border                                                                                                     |
+| `.tcard`                   | Full-width tappable team card                                                                                                                                     |
+| `.btn`                     | Primary button, Barlow Condensed                                                                                                                                  |
+| `.icon-btn`                | 44px round icon button                                                                                                                                            |
+| `.text-btn`                | Borderless text button                                                                                                                                            |
+| `.share-btn`               | Small gold inline action                                                                                                                                          |
+| `.av-btn` / `.av`          | 62px-wide avatar button with 48px team circle and label                                                                                                           |
+| `.bottom-nav` / `.bn-btn`  | Fixed bottom tab bar, icon over 11px label                                                                                                                        |
+| `.sheet` + `.backdrop`     | Bottom sheet (max 88vh, scrolls) over a `#0008` scrim                                                                                                             |
+| `.share-sheet`             | Share sheet: max `min(88vh, 88dvh)`; picture and notes scroll in `.share-body`, the Share button sits in `.share-foot` (safe-area padding) and never scrolls away |
+| `.toast-region` / `.toast` | Gold-bordered toast above the nav; behavior below                                                                                                                 |
+| `.install`                 | "Install Bandwagon" card at the bottom of Home; see below                                                                                                         |
+| `.footer`                  | Legal links, 11-12px, dusty/cream                                                                                                                                 |
+| `.sr-only`                 | Screen-reader-only text                                                                                                                                           |
 
 Toasts: each stays 4s plus 60ms per character, never under 5s. The countdown pauses while the pointer or keyboard focus is on it, and a 44px button dismisses it. A toast can take an action button, and then never goes away by itself (no screen passes one yet). A toast is held while the streak, settings or "Your teams" panel is open, and never shows over the setup screens; it appears, with its full time, afterwards. The toast itself takes taps; only the area around it (`.toast-region`) has `pointer-events:none`.
 
@@ -109,6 +111,9 @@ Reduced motion: every animated class has its own reduced version. `.ai`, `.sheet
 - iOS detection (`isIosSafari`) can be wrong for an iPad in desktop-site mode (sends a Mac user agent), SFSafariViewController (Safari user agent, no Add to Home Screen), and Brave on iOS (looks the same as Safari). Those can be shown steps that do not apply.
 - Manifest, optional gaps (not needed to install): no `screenshots` (Android Chrome shows its compact install dialog instead of the richer one), `orientation` is `portrait` (locks tablets to portrait), and no `lang`.
 - Soccer penalty-shootout scores are not checked against a shootout result: ESPN's final score is the score before penalties, so a recap that writes a shootout score (for example "won 5-4 on penalties") is judged against the level score and dropped, and a level score that was settled on penalties is only described as "finished" in the fallback sentence.
+- Offline copies of `/api/scores` saved before `scheduleIncomplete` existed (service worker cache `bw-api-v3`) lack that flag, so an old copy of a soccer schedule that was missing games reads as complete. Left as is (bumping the cache name would drop every saved copy); a copy is replaced the next time the team is loaded online.
+- A Champions League request counts as failed only on a network error, timeout or 5xx; a 404 or an empty list (a club not in the competition) does not. Checked against ESPN in December 2026 for every club in the five big leagues (all answered 200 with a list); if ESPN ever starts answering 5xx for clubs that are not in the competition, those clubs would show "Schedule unavailable".
+- The header team circles (`Chrome.jsx`) and the small badges on the Roster and Schedule screens still use 4.5:1 letters (`readableOn`), not the 7:1 badge rule.
 - Scores written as words or with other separators ("38 to 39", "38:39") are not detected, so they are not checked.
 
 ## 2. UX and motion principles

@@ -2,7 +2,8 @@
 // without usable colors, and where the accents are used.
 import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { C, teamAccent, headerWashFor, readableOn } from "./theme";
+import { C, teamAccent, headerWashFor, readableOn, badgeLetters } from "./theme";
+import { TeamMark } from "./components/common";
 import { LEGACY_TEAMS } from "./data";
 import { loadSaved } from "./storage";
 import { toTeam } from "../api/_espn";
@@ -23,6 +24,15 @@ const ratio = (a, b) => {
 };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const asRgb = h => `rgb(${rgb(h).join(", ")})`;
+// jsdom reports an element's color as "rgb(r, g, b)" (or the hex as written)
+const hexOf = c =>
+  c.startsWith("#")
+    ? c
+    : `#${c
+        .match(/\d+/g)
+        .slice(0, 3)
+        .map(n => Number(n).toString(16).padStart(2, "0"))
+        .join("")}`;
 
 const STEPS = [0, 51, 102, 153, 204, 255];
 const hex = v => v.toString(16).padStart(2, "0");
@@ -65,6 +75,27 @@ describe("contrast sweep over every team color", () => {
       ["#ffffff", "#000000", "#a5acaf", color].map(alt => [color, readableOn(color, alt)]),
     ).filter(([bg, fg]) => ratio(rgb(fg), rgb(bg)) < 4.5);
     expect(failing).toEqual([]);
+  });
+
+  // Badge letters (the in-app circle and the share picture) aim for 7:1; on a mid-tone color the best of
+  // black and white is used, which can't be worse than about 4.58:1.
+  it("badge letters: 7:1, or the best black or white can do, never under 4.5:1", () => {
+    const alternates = ["#ffffff", "#000000", "#a5acaf", "#ffb612"];
+    const failing = EVERY_COLOR.flatMap(color =>
+      [...alternates, color].map(alt => {
+        const fg = badgeLetters(color, alt);
+        const best = Math.max(ratio(rgb("#ffffff"), rgb(color)), ratio(rgb("#000000"), rgb(color)));
+        const got = ratio(rgb(fg), rgb(color));
+        return got >= 4.5 && got >= Math.min(7, best) - 0.001 ? null : `${color}/${alt}: ${got.toFixed(2)}`;
+      }),
+    ).filter(Boolean);
+    expect(failing).toEqual([]);
+  });
+
+  it("the in-app team circle uses the badge letter color", () => {
+    render(<TeamMark t={{ color: "#004c54", accent: "#a5acaf", abbr: "PHI", name: "Eagles" }} />);
+    const mark = screen.getByText("PHI");
+    expect(ratio(rgb(hexOf(mark.style.color)), rgb("#004c54"))).toBeGreaterThanOrEqual(7);
   });
 });
 

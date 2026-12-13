@@ -1,6 +1,6 @@
 // Small shared pieces: loading shimmer, team circle, footer, toast, dialog keyboard handling.
 import { useEffect, useRef, useState } from "react";
-import { C, readableOn } from "../theme";
+import { C, badgeLetters } from "../theme";
 import { CONTACT_EMAIL } from "../data";
 import { Share2 } from "lucide-react";
 import { shareOrCopy } from "../share";
@@ -46,7 +46,7 @@ export function TeamMark({ t, size = 40, square = false, style }) {
         height: size,
         borderRadius: square ? size * 0.27 : "50%",
         background: t.color,
-        color: readableOn(t.color, t.accent),
+        color: badgeLetters(t.color, t.accent),
         fontSize: size < 36 ? 10 : 12,
         fontWeight: 900,
         ...style,

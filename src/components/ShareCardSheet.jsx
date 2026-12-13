@@ -62,8 +62,8 @@ export default function ShareCardSheet({ team, sport, scores, recap, now, onClos
   return (
     <>
       <div className="backdrop" onClick={onClose} aria-hidden="true" />
-      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="sharecard-title" className="sheet">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="sharecard-title" className="sheet share-sheet">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flex: "none" }}>
           <h2 id="sharecard-title" style={{ fontSize: 22, fontWeight: 900, color: C.cream }}>
             Share this recap
           </h2>
@@ -72,56 +72,61 @@ export default function ShareCardSheet({ team, sport, scores, recap, now, onClos
           </button>
         </div>
 
-        <div style={{ margin: "14px auto", maxWidth: 320 }}>
-          {state === "ready" ? (
-            <img
-              src={card.dataUrl}
-              alt={card.alt}
-              width={320}
-              height={400}
-              style={{
-                display: "block",
-                width: "100%",
-                height: "auto",
-                borderRadius: 12,
-                border: `1px solid ${C.dusty}33`,
-              }}
-            />
-          ) : state === "preparing" ? (
-            <div style={{ aspectRatio: "4 / 5", background: C.bgDeep, borderRadius: 12, padding: "0 16px" }}>
-              <Shimmer lines={5} label="Making your picture…" />
-            </div>
-          ) : null}
+        <div className="share-body" data-testid="share-body">
+          <div style={{ margin: "14px auto", maxWidth: 320 }}>
+            {state === "ready" ? (
+              <img
+                src={card.dataUrl}
+                alt={card.alt}
+                width={320}
+                height={400}
+                style={{
+                  display: "block",
+                  width: "100%",
+                  height: "auto",
+                  borderRadius: 12,
+                  border: `1px solid ${C.dusty}33`,
+                }}
+              />
+            ) : state === "preparing" ? (
+              <div style={{ aspectRatio: "4 / 5", background: C.bgDeep, borderRadius: 12, padding: "0 16px" }}>
+                <Shimmer lines={5} label="Making your picture…" />
+              </div>
+            ) : null}
+          </div>
+
+          <p style={{ marginBottom: 10 }}>
+            {model?.recapDropped
+              ? "The picture has only this team and its public scores (latest result, record and current run). The AI-written recap was left off because its scores didn't match the real results. Nothing about you."
+              : "The picture has only this team, its public scores (latest result, record and current run) and the AI-written recap. Nothing about you."}
+          </p>
+          {note && (
+            <p role="status" style={{ marginBottom: 10 }}>
+              {note}
+            </p>
+          )}
         </div>
 
-        <p style={{ marginBottom: 10 }}>
-          {model?.recapDropped
-            ? "The picture has only this team and its public scores (latest result, record and current run). The AI-written recap was left off because its scores didn't match the real results. Nothing about you."
-            : "The picture has only this team, its public scores (latest result, record and current run) and the AI-written recap. Nothing about you."}
-        </p>
-        {note && (
-          <p role="status" style={{ marginBottom: 10 }}>
-            {note}
-          </p>
-        )}
-        {failed && (
-          <p role="alert" style={{ marginBottom: 10, color: C.redText, fontFamily: BODY_FONT }}>
-            Couldn't share. Try again.
-          </p>
-        )}
-        <button
-          className="btn"
-          onClick={share}
-          disabled={state === "preparing"}
-          aria-busy={state === "preparing"}
-          style={{
-            width: "100%",
-            background: state === "preparing" ? C.bgDeep : C.gold,
-            color: state === "preparing" ? C.dusty : C.midnight,
-          }}
-        >
-          {state === "preparing" ? "Making your picture…" : picture ? "Share picture" : "Share text"}
-        </button>
+        <div className="share-foot">
+          {failed && (
+            <p role="alert" style={{ marginBottom: 10, color: C.redText, fontFamily: BODY_FONT }}>
+              Couldn't share. Try again.
+            </p>
+          )}
+          <button
+            className="btn"
+            onClick={share}
+            disabled={state === "preparing"}
+            aria-busy={state === "preparing"}
+            style={{
+              width: "100%",
+              background: state === "preparing" ? C.bgDeep : C.gold,
+              color: state === "preparing" ? C.dusty : C.midnight,
+            }}
+          >
+            {state === "preparing" ? "Making your picture…" : picture ? "Share picture" : "Share text"}
+          </button>
+        </div>
       </div>
     </>
   );

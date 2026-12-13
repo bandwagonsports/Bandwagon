@@ -12,24 +12,36 @@
 const WIN = /\b(?:won|win|wins|winning|beat|beats|defeated|topped|edged|outlasted|survived|victory|victorious)\b/i;
 const LOSS = /\b(?:lost|loss|losses|lose|loses|losing|fell|dropped|drops|heartbreak\w*|defeat|setback|suffered)\b/i;
 const DRAW = /\b(?:drew|draw|tied|tie|stalemate)\b/i;
-// A number pair, but never part of a longer run like a 3-number record ("3-1-2")
-const PAIR = /(?<![\d–—-]\s*)(\d{1,3})\s*[-–—]\s*(\d{1,3})(?!\s*[-–—]\s*\d|\d)/g;
+// Every dash a writer might use: hyphen, en dash, em dash, minus sign (U+2212), non-breaking hyphen (U+2011)
+const DASH = "\\-\u2013\u2014\u2212\u2011";
+// A number pair. No lookbehind (Safari before 16.4 can't load one): a match that follows a digit or a dash is
+// thrown away in checkSentence, so a 3-number record ("3-1-2") never counts as a pair.
+const PAIR = new RegExp(`(\\d{1,3})\\s*[${DASH}]\\s*(\\d{1,3})(?!\\d|\\s*[${DASH}]\\s*\\d)`, "g");
+const AFTER_DIGIT_OR_DASH = new RegExp(`[\\d${DASH}]\\s*$`);
 const STRONG_BREAK = /\b(?:but|while|whereas|then|although)\b|;/i;
 const WEAK_BREAK = /\band\b|,/gi;
 
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const hasWord = (text, word) => word.length >= 2 && new RegExp(`\\b${escapeRe(word)}\\b`, "i").test(text);
-
-/** Names a recap might use for an opponent: full name, nickname (last word), city (the rest), abbreviation. */
-function oppNames(g) {
+// Case matters, so ordinary words are not taken for opponents ("a wild win" is not the Wild, "no" is not NO).
+// Full name or city, capitalized as ESPN writes it: names the game, so it can pick out a single game.
+// Nickname (capitalized) or abbreviation (UPPERCASE, whole token): ties a score to a game, but is too loose to
+// pick out a single one.
+const hasToken = (text, word) => word.length >= 2 && new RegExp(`\\b${escapeRe(word)}\\b`).test(text);
+function nameParts(g) {
   const full = String(g.opponent || "").trim();
   const words = full.split(/\s+/).filter(Boolean);
-  const names = [full];
-  if (words.length > 1) names.push(words.at(-1), words.slice(0, -1).join(" "));
-  if (g.oppAbbr) names.push(String(g.oppAbbr));
-  return names.filter(n => n.length >= 3 || n === g.oppAbbr);
+  const strong = [full];
+  const weak = [];
+  if (words.length > 1) {
+    strong.push(words.slice(0, -1).join(" "));
+    weak.push(words.at(-1));
+  }
+  const abbr = String(g.oppAbbr || "");
+  if (abbr && abbr === abbr.toUpperCase()) weak.push(abbr);
+  return { strong: strong.filter(n => n.length >= 3), weak: weak.filter(n => n.length >= 2) };
 }
-const mentions = (ctx, g) => oppNames(g).some(n => hasWord(ctx, n));
+const namesGame = (ctx, g) => nameParts(g).strong.some(n => hasToken(ctx, n));
+const hintsGame = (ctx, g) => nameParts(g).weak.some(n => hasToken(ctx, n));
 
 /** Finished games that have a score. */
 export function scoredGames(games) {
@@ -65,12 +77,14 @@ function breakBetween(sentence, from, to) {
 // first half); "" when nothing can be kept.
 function checkSentence(sentence, games, known) {
   const text = String(sentence ?? "");
-  const pairs = [...text.matchAll(PAIR)].map(m => ({
-    a: Number(m[1]),
-    b: Number(m[2]),
-    start: m.index,
-    end: m.index + m[0].length,
-  }));
+  const pairs = [...text.matchAll(PAIR)]
+    .filter(m => !AFTER_DIGIT_OR_DASH.test(text.slice(0, m.index)))
+    .map(m => ({
+      a: Number(m[1]),
+      b: Number(m[2]),
+      start: m.index,
+      end: m.index + m[0].length,
+    }));
   const list = scoredGames(games);
   // Nothing to compare with (no finished games with scores): the recap can't be judged, so it is left alone
   if (!pairs.length || !list.length) return { ok: true, kept: text };
@@ -82,8 +96,9 @@ function checkSentence(sentence, games, known) {
     const win = WIN.test(ctx);
     const loss = LOSS.test(ctx);
     const draw = DRAW.test(ctx);
-    const named = list.filter(g => mentions(ctx, g));
-    if (!named.length && !win && !loss && !draw) return true; // not tied to a game: not a game score
+    const named = list.filter(g => namesGame(ctx, g)); // only these narrow the check to one game
+    const tied = named.length > 0 || list.some(g => hintsGame(ctx, g));
+    if (!tied && !win && !loss && !draw) return true; // not tied to a game: not a game score
     return list.some(g => {
       if (g.teamScore !== p.a || g.oppScore !== p.b) return false; // team score first
       if (named.length && !named.includes(g)) return false; // right numbers, wrong opponent
@@ -101,8 +116,19 @@ function checkSentence(sentence, games, known) {
   return { ok: false, kept: head ? `${head}.` : "" };
 }
 
-const SENTENCE_BREAK = /(?<=[.!?])\s+(?=[A-Z"'(])/;
-const sentences = text => String(text ?? "").split(SENTENCE_BREAK);
+// Split after . ! ? when a capital letter, quote or bracket follows (no lookbehind, see PAIR)
+const SENTENCE_BREAK = /[.!?]\s+(?=[A-Z"'(])/g;
+function sentences(text) {
+  const s = String(text ?? "");
+  const out = [];
+  let from = 0;
+  for (const m of s.matchAll(SENTENCE_BREAK)) {
+    out.push(s.slice(from, m.index + 1));
+    from = m.index + m[0].length;
+  }
+  out.push(s.slice(from));
+  return out;
+}
 
 /** True when every game score in this sentence matches a known game, team score first. */
 export const sentenceScoresOk = (sentence, games, known = []) => checkSentence(sentence, games, known).ok;

@@ -421,27 +421,41 @@ function spellRecord(record, soccer) {
 const factGames = d => (d.games || []).filter(g => g.completed && g.result).slice(d.tournament ? -8 : -3);
 
 /**
- * Code check (no Gemini call) after the fact checker: drops sentences whose game scores don't match the real
- * results, team score first (see api/_scorecheck.js). If that leaves the recap empty, says the latest result
- * in one plain sentence built from the facts instead.
+ * One plain sentence about the latest result, built only from the facts, for when the score check removed the
+ * recap. It never says more than the data is sure of: the verb comes from the game's own result, "at" is used
+ * only for a league game marked away (tournament and stage games can be at a neutral site, so those get "vs"),
+ * and a level score, a tournament game or a result that disagrees with the score just says "finished ... against".
+ */
+export function fallbackSentence(d, g) {
+  const team = d.teamName;
+  const score = `${g.teamScore}-${g.oppScore}`;
+  const agrees = (g.result === "W" && g.teamScore > g.oppScore) || (g.result === "L" && g.teamScore < g.oppScore);
+  if (d.tournament || g.stage || !agrees) return `The ${team} finished ${score} against ${g.opponent}.`;
+  const verb = g.result === "W" ? "won" : "lost";
+  return `The ${team} ${verb} ${score} ${g.homeAway === "away" ? "at" : "vs"} ${g.opponent}.`;
+}
+
+/**
+ * Code check (no Gemini call) after the fact checker: drops lines (the recap's sentences, water-cooler points and
+ * hot takes) whose game scores don't match the real results, team score first (see api/_scorecheck.js). If that
+ * leaves the recap empty, or leaves nothing at all, says the latest result in one plain sentence instead.
+ * `dropped` is true when anything was removed, so the caller doesn't cache the result for long.
  */
 export function checkScores(d, recap) {
   const games = factGames(d);
   const known = [d.record, d.standing];
-  let { missed, points } = recap;
-  const before = missed;
-  missed = dropBadScoreSentences(missed, games, known);
-  points = points.filter(p => recapScoresOk(p, games, known));
-  if (before && !missed && games.length) {
-    const g = games.at(-1);
-    const verb = g.teamScore > g.oppScore ? "won" : g.teamScore < g.oppScore ? "lost" : "tied";
-    const score = `${g.teamScore}-${g.oppScore}`;
-    missed = `The ${d.teamName} ${verb} ${score} ${g.homeAway === "home" ? `against the ${g.opponent} at home` : `at the ${g.opponent}`}.`;
+  const before = recap.missed;
+  let missed = dropBadScoreSentences(before, games, known);
+  const points = recap.points.filter(p => recapScoresOk(p, games, known));
+  const hotTakes = (recap.hotTakes || []).filter(t => recapScoresOk(t.take, games, known));
+  const dropped =
+    missed !== before || points.length !== recap.points.length || hotTakes.length !== (recap.hotTakes || []).length;
+  const nothingLeft = !missed && !points.length && !hotTakes.length;
+  if (games.length && !missed && ((before && dropped) || (dropped && nothingLeft))) {
+    missed = fallbackSentence(d, games.at(-1));
   }
-  if (missed !== before || points.length !== recap.points.length) {
-    console.log("[get-meat] score check dropped lines that didn't match the real results");
-  }
-  return { ...recap, missed, points };
+  if (dropped) console.log("[get-meat] score check dropped lines that didn't match the real results");
+  return { ...recap, missed, points, hotTakes, dropped };
 }
 
 export function buildFacts(d, now = new Date()) {
@@ -593,7 +607,8 @@ export default async function handler(req, res) {
     }
 
     // Plain code, runs whether or not the fact check did: no recap leaves with a score that doesn't match
-    ({ missed, points } = checkScores(d, { missed, points }));
+    let dropped;
+    ({ missed, points, hotTakes, dropped } = checkScores(d, { missed, points, hotTakes }));
 
     // A recap with nothing usable is an error, so it isn't cached and the app can retry
     if (!missed && !hotTakes.length && !points.length) throw new Error("Gemini recap was empty");
@@ -607,8 +622,8 @@ export default async function handler(req, res) {
     remember(sport, teamId, body);
     // Cached until the next game is over (a new result is the only thing that changes a recap): 1 hour to 1 day.
     // A recap whose fact check was skipped (budget, time, or a bad answer) is only kept 5 minutes, so the next
-    // visitor to ask gets a checked one.
-    const maxAge = factChecked ? recapMaxAge(d.games) : UNCHECKED_MAX_AGE;
+    // visitor to ask gets a checked one. The same goes when the score check removed anything.
+    const maxAge = factChecked && !dropped ? recapMaxAge(d.games) : UNCHECKED_MAX_AGE;
     res.setHeader("Cache-Control", `s-maxage=${maxAge}, stale-while-revalidate=600`);
     return res.status(200).json(body);
   } catch (err) {

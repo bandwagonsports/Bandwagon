@@ -175,8 +175,14 @@ export function installFakeApi(routes = {}) {
 }
 
 /** Saves picks the way the app does, so a test can start already "onboarded". */
-export function seedSaved({ groups = ["NFL"], picks = [pick("NFL", "21")], streak = 0, lastCheckIn = null } = {}) {
-  localStorage.setItem("bandwagon_v1", JSON.stringify({ v: 2, groups, picks, streak, lastCheckIn }));
+export function seedSaved({
+  groups = ["NFL"],
+  picks = [pick("NFL", "21")],
+  streak = 0,
+  lastCheckIn = null,
+  install,
+} = {}) {
+  localStorage.setItem("bandwagon_v1", JSON.stringify({ v: 2, groups, picks, streak, lastCheckIn, install }));
 }
 
 export const savedState = () => JSON.parse(localStorage.getItem("bandwagon_v1") || "null");

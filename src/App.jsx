@@ -4,10 +4,12 @@ import { C, CSS, HEAD_FONT, teamAccent } from "./theme";
 import { BADGES, TABS, groupOf } from "./data";
 import { dayKey, refreshAllowed } from "./utils";
 import { loadSaved, saveState, clearSaved, EMPTY, streakToday, streakAfterCheckIn } from "./storage";
+import { markSeen } from "./install";
 import { fetchJSONWithTimeout, cancelInFlight, TIMEOUT_MS, RECAP_TIMEOUT_MS } from "./net";
 import { Footer, Toast } from "./components/common";
 import { Header, BottomNav, UpdatedBar } from "./components/Chrome";
 import { SportsScreen, TeamsScreen } from "./components/Onboarding";
+import InstallPrompt from "./components/InstallPrompt";
 import StreakDrawer from "./components/StreakDrawer";
 import SettingsSheet from "./components/SettingsSheet";
 import ManageTeamsSheet from "./components/ManageTeamsSheet";
@@ -110,6 +112,7 @@ export default function Bandwagon() {
   const [checkedIn, setCheckedIn] = useState(saved.checkedIn);
   const [lastCheckIn, setLastCheckIn] = useState(saved.lastCheckIn);
   const [toast, setToast] = useState(null);
+  const [install, setInstall] = useState(saved.install); // the "install Bandwagon" card's memory (src/install.js)
 
   // ── Loaded data, per team key: { data, error, loading, at }
   const [scoresMap, setScoresMap] = useState({});
@@ -124,8 +127,8 @@ export default function Bandwagon() {
 
   // ── Persist picks + streak
   useEffect(() => {
-    saveState({ groups, picks, streak, lastCheckIn });
-  }, [groups, picks, streak, lastCheckIn]);
+    saveState({ groups, picks, streak, lastCheckIn, install });
+  }, [groups, picks, streak, lastCheckIn, install]);
 
   // ── Which teams, and which one is showing
   // In the user's own order (new picks go at the end; "Your teams" panel reorders them)
@@ -263,6 +266,11 @@ export default function Bandwagon() {
   // Worked out again whenever the day changes (`now` ticks every minute), so an app left open overnight
   // lets you check in the next day, and a missed day resets the streak without reopening the app.
   const today = dayKey(now);
+  // The first day the app shows with a team is remembered; the install card waits for a later day
+  useEffect(() => {
+    if (screen === "app" && picks.length) setInstall(i => markSeen(i, today));
+  }, [screen, picks.length, today]);
+
   useEffect(() => {
     const s = streakToday(streak, lastCheckIn);
     if (s.checkedIn !== checkedIn) setCheckedIn(s.checkedIn);
@@ -414,6 +422,7 @@ export default function Bandwagon() {
     setStreak(0);
     setCheckedIn(false);
     setLastCheckIn(null);
+    setInstall(EMPTY.install);
     setActiveKey(null);
     setActiveTab("Home");
     setScoresMap({});
@@ -592,6 +601,13 @@ export default function Bandwagon() {
           />
           <main ref={mainRef} tabIndex={-1} style={{ flex: 1, padding: "14px 16px 28px" }}>
             {content()}
+            {/* After the Home content, so a card that turns up late never pushes the page down under a tap */}
+            <InstallPrompt
+              show={activeTab === "Home" && allTeams.length > 0 && !adding && !streakOpen && !settingsOpen && !manage}
+              install={install}
+              setInstall={setInstall}
+              today={today}
+            />
           </main>
           <BottomNav tabs={TABS} active={activeTab} onChange={changeTab} />
           {streakOpen && (

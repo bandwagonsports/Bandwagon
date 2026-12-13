@@ -76,7 +76,8 @@ export default function SettingsSheet({ onClose, onEditTeams, onManageTeams, onC
 
         <h3>YOUR DATA</h3>
         <p style={{ marginBottom: 10 }}>
-          Your teams, streak and offline copies of scores and recaps are saved only in this browser, on this device.
+          Your teams, streak, install-reminder note and offline copies of scores and recaps are saved only in this
+          browser, on this device.
         </p>
         {!confirming ? (
           <button
@@ -90,7 +91,7 @@ export default function SettingsSheet({ onClose, onEditTeams, onManageTeams, onC
         ) : (
           <div style={{ border: `1px solid ${C.red}88`, borderRadius: 12, padding: 14, background: C.bgDeep }}>
             <p style={{ color: C.cream, marginBottom: 12 }}>
-              Delete your teams, streak and saved scores from this device? This can't be undone.
+              Delete your teams, streak, install-reminder note and saved scores from this device? This can't be undone.
             </p>
             <div style={{ display: "flex", gap: 10 }}>
               <button

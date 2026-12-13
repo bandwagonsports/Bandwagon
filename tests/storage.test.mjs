@@ -10,7 +10,7 @@ globalThis.localStorage = {
   removeItem: k => store.delete(k),
 };
 
-const { loadSaved, saveState, migrateV1, clearSaved } = await import("../src/storage.js");
+const { loadSaved, saveState, migrateV1, clearSaved, DEFAULT_INSTALL } = await import("../src/storage.js");
 
 test("Clear my data removes saved picks and offline score copies, but keeps the app's own files", async () => {
   store.set("bandwagon_v1", "{}");
@@ -83,7 +83,15 @@ test("version 2: bad entries and repeats are ignored; soccer leagues are kept", 
 });
 
 test("corrupt or tampered saves never throw; the app starts fresh or keeps what's still valid", () => {
-  const fresh = { groups: [], picks: [], streak: 0, lastCheckIn: null, checkedIn: false, screen: "sports" };
+  const fresh = {
+    groups: [],
+    picks: [],
+    streak: 0,
+    lastCheckIn: null,
+    checkedIn: false,
+    screen: "sports",
+    install: DEFAULT_INSTALL,
+  };
   for (const bad of [
     "{not json",
     "",
@@ -198,4 +206,103 @@ test("streak: checking in after a missed day starts again at 1, and twice in one
 test("streak: month and year ends count as consecutive days", () => {
   assert.equal(streakAfterCheckIn(2, "2026-11-30", at(2026, 12, 1)), 3);
   assert.equal(streakAfterCheckIn(2, "2026-12-31", at(2027, 1, 1)), 3);
+});
+
+// ── The install card's note (release-polish-5): `install` inside the same bandwagon_v1 entry
+const eagles = {
+  sport: "NFL",
+  id: "21",
+  name: "Eagles",
+  full: "Philadelphia Eagles",
+  city: "Philadelphia",
+  abbr: "PHI",
+  color: "#004c54",
+  accent: "#a5acaf",
+};
+
+test("install: a save from before it existed (no install field) loads with defaults and keeps picks and streak", () => {
+  store.set(
+    "bandwagon_v1",
+    JSON.stringify({ v: 2, groups: ["NFL"], picks: [eagles], streak: 4, lastCheckIn: "2026-12-10" }),
+  );
+  const s = loadSaved();
+  assert.deepEqual(s.install, DEFAULT_INSTALL);
+  assert.equal(s.picks.length, 1);
+  assert.equal(s.picks[0].id, "21");
+  assert.equal(s.streak, 0); // the 4 was from 2 days before "today": the streak rule, not this change
+  store.set("bandwagon_v1", JSON.stringify({ v: 2, groups: ["NFL"], picks: [eagles], streak: 4, lastCheckIn: null }));
+  assert.equal(loadSaved().streak, 4);
+});
+
+test("install: tampered or invalid values fall back to defaults without touching anything else", () => {
+  const base = { v: 2, groups: ["NFL"], picks: [eagles], streak: 7, lastCheckIn: null };
+  for (const bad of [
+    "evil",
+    42,
+    null,
+    [],
+    ["since"],
+    { since: "yesterday", until: 5, n: "lots", stop: "yes" },
+    { since: { x: 1 }, until: ["2026-12-01"], n: -3, stop: 1 },
+    { since: "2026-13-99 <b>", n: NaN },
+    { since: "2026-13-99" }, // right shape, no such month
+    { since: "2026-02-30" }, // no such day
+    { until: "9999-99-99" },
+  ]) {
+    store.set("bandwagon_v1", JSON.stringify({ ...base, install: bad }));
+    const s = loadSaved();
+    assert.deepEqual(s.install, DEFAULT_INSTALL, JSON.stringify(bad));
+    assert.equal(s.picks.length, 1, JSON.stringify(bad));
+    assert.equal(s.streak, 7, JSON.stringify(bad));
+    assert.deepEqual(s.groups, ["NFL"], JSON.stringify(bad));
+    assert.equal(s.screen, "app", JSON.stringify(bad));
+  }
+  // Good fields survive next to bad ones, and absurd counts are capped
+  store.set(
+    "bandwagon_v1",
+    JSON.stringify({ ...base, install: { since: "2026-12-01", n: 1e9, stop: "yes", extra: "x" } }),
+  );
+  assert.deepEqual(loadSaved().install, { since: "2026-12-01", until: null, n: 9, stop: false });
+});
+
+test("install: round trip keeps every existing field and the install note; unknown fields are not kept", () => {
+  const install = { since: "2026-12-01", until: "2027-01-11", n: 1, stop: false };
+  const state = { groups: ["NFL"], picks: [eagles], streak: 3, lastCheckIn: "2026-12-12", install };
+  saveState(state);
+  const raw = JSON.parse(store.get("bandwagon_v1"));
+  assert.deepEqual(Object.keys(raw).sort(), ["groups", "install", "lastCheckIn", "picks", "streak", "v"]);
+  assert.deepEqual(raw.install, install);
+  const back = loadSaved();
+  assert.deepEqual(back.install, install);
+  assert.deepEqual(back.picks, [eagles]);
+  assert.deepEqual(back.groups, ["NFL"]);
+  assert.equal(back.lastCheckIn, "2026-12-12");
+  // A second save of what was loaded changes nothing
+  saveState(back);
+  assert.deepEqual(JSON.parse(store.get("bandwagon_v1")), raw);
+  // Only dates, a count and a flag: nothing else can be saved through `install`
+  saveState({ ...state, install: { ...install, name: "Dan", email: "d@x.com", team: "Eagles" } });
+  assert.deepEqual(Object.keys(JSON.parse(store.get("bandwagon_v1")).install).sort(), ["n", "since", "stop", "until"]);
+});
+
+test("install: while it is all defaults, the saved entry looks exactly as it did before", () => {
+  saveState({ groups: ["NFL"], picks: [eagles], streak: 0, lastCheckIn: null, install: DEFAULT_INSTALL });
+  assert.deepEqual(Object.keys(JSON.parse(store.get("bandwagon_v1"))).sort(), [
+    "groups",
+    "lastCheckIn",
+    "picks",
+    "streak",
+    "v",
+  ]);
+});
+
+test("install: an install note alone is not worth keeping (nothing saved when there are no teams)", () => {
+  saveState({
+    groups: [],
+    picks: [],
+    streak: 0,
+    lastCheckIn: null,
+    install: { since: "2026-12-01", until: null, n: 0, stop: false },
+  });
+  assert.equal(store.has("bandwagon_v1"), false);
 });

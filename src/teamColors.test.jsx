@@ -9,8 +9,11 @@ import { loadSaved } from "./storage";
 import { toTeam } from "../api/_espn";
 import { Header } from "./components/Chrome";
 import MyTeams from "./components/MyTeams";
+import RosterTab from "./components/RosterTab";
+import ScheduleTab from "./components/ScheduleTab";
+import userEvent from "@testing-library/user-event";
 import TeamHome from "./components/TeamHome";
-import { installFakeApi, seedSaved, pick, freshApp } from "./test/fakeApi";
+import { installFakeApi, seedSaved, pick, freshApp, reply } from "./test/fakeApi";
 
 // The test does its own contrast math, so a mistake in theme.js can't hide itself
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -96,6 +99,40 @@ describe("contrast sweep over every team color", () => {
     render(<TeamMark t={{ color: "#004c54", accent: "#a5acaf", abbr: "PHI", name: "Eagles" }} />);
     const mark = screen.getByText("PHI");
     expect(ratio(rgb(hexOf(mark.style.color)), rgb("#004c54"))).toBeGreaterThanOrEqual(7);
+  });
+});
+
+// Every team badge uses the same 7:1 letters. Eagles colors are chosen because the plain 4.5:1 rule would
+// leave their grey letters on dark teal at about 4.5:1, so these fail if a screen goes back to readableOn.
+describe("the same badge letters everywhere", () => {
+  const BG = "#004c54";
+  const eagles = pick("NFL", "21");
+  const letters = el => ratio(rgb(hexOf(el.style.color)), rgb(BG));
+
+  it("the header team circles", () => {
+    render(header({}));
+    const circle = screen.getByRole("button", { name: /Eagles/ }).querySelector(".av");
+    expect(letters(circle)).toBeGreaterThanOrEqual(7);
+  });
+
+  it("the Schedule team badge", () => {
+    render(<ScheduleTab team={eagles} tc={BG} ta="#a5acaf" scores={{ games: [] }} now={new Date(2026, 11, 4)} />);
+    expect(letters(screen.getByText(eagles.abbr))).toBeGreaterThanOrEqual(7);
+  });
+
+  it("the Roster player badge and the player card", async () => {
+    const full = {
+      roster: [{ pos: "Quarterbacks", players: [{ id: "1", name: "Jalen Hurts", position: "QB", number: "1" }] }],
+    };
+    installFakeApi({ roster: () => reply(full) });
+    render(<RosterTab teamKey="NFL:21" team={eagles} sport="NFL" tc={BG} ta="#a5acaf" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Quarterbacks/ }));
+    const row = await screen.findByRole("button", { name: /Jalen Hurts/ });
+    expect(letters(within(row).getByText("#1"))).toBeGreaterThanOrEqual(7);
+    await user.click(row);
+    const dialog = await screen.findByRole("dialog");
+    expect(letters(within(dialog).getAllByText("#1")[0])).toBeGreaterThanOrEqual(7);
   });
 });
 

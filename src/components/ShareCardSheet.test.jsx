@@ -207,10 +207,15 @@ describe("small phones: the sheet scrolls and Share stays reachable", () => {
     expect(alert.parentElement).toBe(shareButton("Share text").parentElement);
   });
 
+  // This only checks the stylesheet text (jsdom does no layout). Whether the sheet really scrolls and clears the
+  // home bar needs a check on a real phone.
   it("its stylesheet caps the height to the visible viewport and keeps the footer clear of the home bar", () => {
     const rule = name => CSS.match(new RegExp(`${name.replace(/\./g, "\\.")}\\{([^}]*)\\}`))?.[1] ?? "";
     expect(rule(".sheet.share-sheet")).toMatch(/max-height:88vh;max-height:min\(88vh,88dvh\)/); // old browsers keep 88vh
     expect(rule(".sheet.share-sheet")).toMatch(/flex-direction:column/);
+    expect(rule(".sheet.share-sheet")).toMatch(/overflow:hidden/);
+    expect(rule(".sheet.share-sheet")).toMatch(/padding-bottom:0(;|$)/); // the footer supplies the bottom space
+    expect(rule(".share-foot")).toMatch(/padding:10px 0 calc\(16px \+ env\(safe-area-inset-bottom\)\)/);
     expect(rule(".share-body")).toMatch(/overflow-y:auto/);
     expect(rule(".share-body")).toMatch(/min-height:0/);
     expect(rule(".share-foot")).toMatch(/env\(safe-area-inset-bottom\)/);

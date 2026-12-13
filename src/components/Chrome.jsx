@@ -1,7 +1,7 @@
 // App frame: header (streak, settings, team switcher), bottom tab bar, and the "Updated · Refresh" line.
 import { forwardRef, useEffect, useRef } from "react";
 import { Home, CalendarDays, Users, MessageCircle, Settings, RefreshCw, LayoutGrid, Plus, WifiOff } from "lucide-react";
-import { C, GRAIN, BODY_FONT, readableOn, headerWashFor } from "../theme";
+import { C, GRAIN, BODY_FONT, badgeLetters, headerWashFor } from "../theme";
 import { sportLabel } from "../data";
 import { timeAgo } from "../utils";
 import { teamAbbr } from "./common";
@@ -204,7 +204,7 @@ function TeamSwitcher({ teams, curKey, onPick, onAdd, onManage }) {
               aria-hidden="true"
               style={{
                 background: x.t.color,
-                color: readableOn(x.t.color, x.t.accent),
+                color: badgeLetters(x.t.color, x.t.accent),
                 boxShadow: on ? ring(C.gold) : "none",
               }}
             >

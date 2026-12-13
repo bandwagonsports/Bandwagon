@@ -10,7 +10,7 @@ Rules: one branch per change, one commit per change. Test the Vercel preview on 
 
 ## Release A: safety and legal
 
-- [x] Legal and content review of the code and the three legal pages (privacy page vs. real behavior, accessibility claims, AI-content disclosure, "not affiliated" notice; fixed in legal-fixes-1)
+- [x] Legal and content review of the code and the three legal pages (privacy page vs. real behavior, accessibility claims, AI-content disclosure, "not affiliated" notice; fixes merged to main in pull request #18, branch legal-fixes-1, 5 December 2026)
 - [ ] Still open from that review: skim ESPN's terms (unofficial API), and a lawyer's once-over of the legal pages, trademarks and the unconfirmed 5-business-day reply
 - [ ] Basic error and uptime monitoring
 - [ ] Vercel: Deployment Protection (Standard), Preview-only Gemini key, Firewall rate-limit rule on /api/*, Upstash usage alerts
@@ -78,4 +78,4 @@ Rules: one branch per change, one commit per change. Test the Vercel preview on 
 - Suggested wording for **terms.html**, to go after line 34 (the same "A second AI pass..." sentence). Not yet applied; for a lawyer to review:
   > Bandwagon also checks the scores in a recap against game data and removes statements whose scores don't match. This check is limited. It doesn't catch other kinds of mistakes, so a recap can still be wrong. Please see "AI-written content" above.
 
-**Open decision:** the header avatars in `Chrome.jsx` and the small Roster and Schedule badges still use 4.5:1 letters (`readableOn`), while the in-app team circle and the share picture use 7:1 (`badgeLetters`). Applying 7:1 there would be a small follow-up for consistency.
+**Done:** every team badge (header circles, Roster, Schedule, in-app circle, share picture) now uses the 7:1 letters (`badgeLetters`).

@@ -96,6 +96,17 @@ describe("/api/scores", () => {
     it.each([
       ["a 500 on the finished games", { [`${UCL}/schedule`]: () => json({}, 500) }],
       ["a 503 on the upcoming games", { [`${UCL}/schedule?fixture=true`]: () => json({}, 503) }],
+      ["a 429 (rate limited)", { [`${UCL}/schedule`]: () => json({}, 429) }],
+      ["a 403 (blocked)", { [`${UCL}/schedule?fixture=true`]: () => json({}, 403) }],
+      [
+        "a timeout",
+        {
+          [`${UCL}/schedule`]: () => {
+            throw new DOMException("The operation was aborted.", "AbortError");
+          },
+        },
+      ],
+      ["a 200 that isn't JSON", { [`${UCL}/schedule`]: () => new Response("<html>Oops</html>", { status: 200 }) }],
       [
         "a network error",
         {
@@ -115,7 +126,6 @@ describe("/api/scores", () => {
     it.each([
       ["a 404 (club not in the competition)", { [`${UCL}/schedule`]: () => json({}, 404) }],
       ["an empty list", { [`${UCL}/schedule`]: { events: [] }, [`${UCL}/schedule?fixture=true`]: { events: [] } }],
-      ["no answer mapped at all (the fake's 404)", {}],
     ])("%s does not", async (_, extra) => {
       const res = await get(extra);
       expect(res.body.scheduleIncomplete).toBe(false);

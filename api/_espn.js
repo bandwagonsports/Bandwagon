@@ -242,11 +242,12 @@ export async function getTeamData(sport, teamId) {
   const id = String(teamId);
   const optional = p => p.catch(() => null);
   // Champions League requests: a club that isn't in the competition gets an empty list (or a 404), which is fine.
-  // A network error, timeout or 5xx means we don't know its games there, so the schedule is marked incomplete.
+  // Any other failure (network error, timeout, bad JSON, 429, 403, 5xx) means we don't know its games there,
+  // so the schedule is marked incomplete.
   let secondaryFailed = false;
   const secondary = p =>
     p.catch(e => {
-      if (!e?.status || e.status >= 500) secondaryFailed = true;
+      if (e?.status !== 404) secondaryFailed = true;
       return null;
     });
   const [sched, info, fixtures, uclDone, uclNext] = await Promise.all([

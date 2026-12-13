@@ -1,7 +1,7 @@
 // Schedule: one team's record + month calendar, or (for "All") a combined list of recent and upcoming games.
 import { useMemo, useState } from "react";
 import { List, CalendarDays, Check, X } from "lucide-react";
-import { C, BODY_FONT, readableOn } from "../theme";
+import { C, BODY_FONT, badgeLetters } from "../theme";
 import { sportLabel } from "../data";
 import { dayKey, daysFrom, friendlyDate, gameWhen, gameTime, scoreLine, matchup, resultLetter } from "../utils";
 import { Shimmer, TeamMark, teamAbbr } from "./common";
@@ -104,7 +104,7 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
             justifyContent: "center",
             fontSize: 11,
             fontWeight: 900,
-            color: readableOn(tc, ta),
+            color: badgeLetters(tc, ta),
             boxShadow: `0 0 14px ${tc}66`,
           }}
         >

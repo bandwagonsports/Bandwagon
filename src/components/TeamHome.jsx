@@ -1,8 +1,11 @@
 // One team's Home: What You Missed (AI recap), Up Next, and a Hot Takes preview.
+import { useRef, useState } from "react";
+import { Share2 } from "lucide-react";
 import { C, BODY_FONT, ratingColor, washFor, teamAccent, RED_PILL_BG } from "../theme";
 import { friendlyDate, gameTime, scoreLine, matchup, seasonNote } from "../utils";
-import { Shimmer, ShareButton } from "./common";
-import { recapShare, isShareable } from "../share";
+import { Shimmer } from "./common";
+import ShareCardSheet from "./ShareCardSheet";
+import { isShareable } from "../share";
 
 export default function TeamHome({
   team,
@@ -19,6 +22,8 @@ export default function TeamHome({
 }) {
   const small = { fontSize: 11, color: C.dusty, fontFamily: BODY_FONT };
   const note = seasonNote(sport, scores);
+  const [sharing, setSharing] = useState(false);
+  const shareRef = useRef(null);
   return (
     <div>
       {/* What You Missed */}
@@ -53,11 +58,15 @@ export default function TeamHome({
                 </p>
                 {isShareable(meat?.whatYouMissed) && (
                   <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 4, marginBottom: -8 }}>
-                    <ShareButton
-                      what={`${team.name} recap`}
-                      onDone={onToast}
-                      getItem={() => recapShare(team, sport, scores?.lastGame, meat.whatYouMissed)}
-                    />
+                    <button
+                      ref={shareRef}
+                      className="text-btn share-btn"
+                      onClick={() => setSharing(true)}
+                      aria-haspopup="dialog"
+                      aria-label={`Share ${team.name} recap`}
+                    >
+                      <Share2 size={14} aria-hidden="true" /> Share
+                    </button>
                   </div>
                 )}
               </div>
@@ -65,6 +74,19 @@ export default function TeamHome({
           </div>
         </div>
       </div>
+
+      {sharing && (
+        <ShareCardSheet
+          team={team}
+          sport={sport}
+          scores={scores}
+          recap={meat?.whatYouMissed}
+          now={now}
+          onClose={() => setSharing(false)}
+          onDone={onToast}
+          returnFocusRef={shareRef}
+        />
+      )}
 
       {/* Up Next */}
       <div className="ai" style={{ marginBottom: 12 }}>

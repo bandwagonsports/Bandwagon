@@ -61,10 +61,13 @@ Rules in use:
 | `.bottom-nav` / `.bn-btn`  | Fixed bottom tab bar, icon over 11px label                    |
 | `.sheet` + `.backdrop`     | Bottom sheet (max 88vh, scrolls) over a `#0008` scrim         |
 | `.toast-region` / `.toast` | Gold-bordered toast above the nav; behavior below             |
+| `.install`                 | "Install Bandwagon" card at the top of Home; see below        |
 | `.footer`                  | Legal links, 11-12px, dusty/cream                             |
 | `.sr-only`                 | Screen-reader-only text                                       |
 
 Toasts: each stays 4s plus 60ms per character, never under 5s. The countdown pauses while the pointer or keyboard focus is on it, and a 44px button dismisses it. A toast can take an action button, and then never goes away by itself (no screen passes one yet). A toast is held while the streak, settings or "Your teams" panel is open, and never shows over the setup screens; it appears, with its full time, afterwards. The toast itself takes taps; only the area around it (`.toast-region`) has `pointer-events:none`.
+
+Install card (`InstallPrompt.jsx`, rules in `src/install.js`): a non-modal `section` labelled "Install Bandwagon" in the page flow, so it never covers the nav or a button. It takes no focus when it appears, Escape on it means "Not now", and focus moves to the page if it goes away while on it. It is hidden (CSS `:has`) while any modal dialog is open. It shows only on the Home tab, with a team picked, on a later calendar day than the first day the app showed with a team, and never in an installed app. "Not now" rests it 30 days and the second one is final; Install and "Got it" are final. Chrome, Edge and Samsung Internet get an Install button (the saved `beforeinstallprompt`), iPhone and iPad Safari get Share, then Add to Home Screen steps. It fades in with `.reveal`. The small `install` note lives in `bandwagon_v1`.
 
 Focus: `:focus-visible` shows a 3px gold outline, 2px offset. Default `button:focus` outline is removed only because `:focus-visible` replaces it.
 
@@ -80,7 +83,7 @@ Icons come from `lucide-react`.
 | `.pulse` / `pl`                     | Opacity 1 to .4, 1.5s infinite                                                   | Loading placeholders                                          |
 | `.spin` / `spin`                    | 360deg rotation, 1s linear infinite                                              | Refresh icon while busy                                       |
 | `.pop` / `pop`                      | Scale 1 to 1.12 to 1, .18s ease-out                                              | Check mark on a team just picked                              |
-| `.reveal` / `fu`                    | Fade in, .25s ease-out                                                           | Recap and Weekly Wrap content when it arrives                 |
+| `.reveal` / `fu`                    | Fade in, .25s ease-out                                                           | Recap and Weekly Wrap content when it arrives, install card   |
 | `.xfade`                            | Two stacked icons, opacity cross-fade .15s                                       | Roster position arrows                                        |
 | `transition: all .2s`               | On `.chip`, `.trow`; `box-shadow .2s` on `.av`                                   | Press/selected feedback                                       |
 | Inline `transition: width .6s ease` | Streak progress bar                                                              | `StreakDrawer.jsx`                                            |
@@ -101,6 +104,8 @@ Reduced motion: every animated class has its own reduced version. `.ai`, `.sheet
 - The record fallback in `api/_espn.js` (`recordFromGames`, used when ESPN sends no record) counts preseason games. The share picture's win/loss run already leaves them out.
 - Preseason is marked by ESPN's season type, but only `?seasontype=1` returned it in December; what the default schedule returns during preseason months is unconfirmed. Confirm in August (NFL, NBA, NHL) and during spring training (MLB) that those games are marked and kept out of the run.
 - The recap score check (`api/_scorecheck.js`) never treats a number pair that matches the team's record as a game score, so a made-up result that happens to equal the record (for example "lost 4-8" when the record is 4-8) passes.
+- The install card stays silent (no card at all) in: iPhone and iPad browsers other than Safari (Chrome, Firefox, Edge, Opera, Google app), in-app browsers (Instagram, Facebook, Line, etc.), desktop Safari and Firefox, and Android web views. Those either can't install the app or have no install event, so no steps are shown that might not work.
+- Manifest, optional gaps (not needed to install): no `screenshots` (Android Chrome shows its compact install dialog instead of the richer one), `orientation` is `portrait` (locks tablets to portrait), and no `lang`.
 - Soccer penalty-shootout scores are not checked against a shootout result: ESPN's final score is the score before penalties, so a recap that writes a shootout score (for example "won 5-4 on penalties") is judged against the level score and dropped, and a level score that was settled on penalties is only described as "finished" in the fallback sentence.
 - Scores written as words or with other separators ("38 to 39", "38:39") are not detected, so they are not checked.
 

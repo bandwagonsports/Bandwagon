@@ -98,6 +98,8 @@ Reduced motion: every animated class has its own reduced version. `.ai`, `.sheet
 - Toast auto-dismiss is improved (pause, dismiss button, duration scales with length) but is not claimed to be strictly WCAG 2.2.1 compliant.
 - The player details panel doesn't hold toasts, so one already showing can briefly overlap it.
 - Page content and footer links can scroll under a visible toast.
+- The record fallback in `api/_espn.js` (`recordFromGames`, used when ESPN sends no record) counts preseason games. The share picture's win/loss run already leaves them out.
+- Preseason is marked by ESPN's season type, but only `?seasontype=1` returned it in December; what the default schedule returns during preseason months is unconfirmed. Confirm in August (NFL, NBA, NHL) and during spring training (MLB) that those games are marked and kept out of the run.
 
 ## 2. UX and motion principles
 

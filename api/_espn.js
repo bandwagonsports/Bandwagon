@@ -177,9 +177,13 @@ export function parseEvent(ev, teamId, { seasonName } = {}) {
   // (ESPN names those "Regular Season", or for soccer leagues just the season itself).
   const stageName = ev.seasonType?.name || null;
   const stage = stageName && !/regular season/i.test(stageName) && stageName !== seasonName ? stageName : null;
+  // Preseason / spring training: ESPN marks these with the season type abbreviation "pre" (NFL, NBA, NHL, MLB).
+  // Soccer has no such marker. Used to keep exhibition games out of a team's win/loss run.
+  const preseason = ev.seasonType?.abbreviation === "pre" || /pre-?season|spring training/i.test(stageName || "");
   return {
     id: ev.id,
     stage,
+    preseason,
     competition: null,
     date: ev.date || comp.date || null,
     timeTbd: comp.timeValid === false || ev.timeValid === false, // start time not set yet (ESPN shows midnight ET)

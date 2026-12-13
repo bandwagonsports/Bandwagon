@@ -93,3 +93,58 @@ test("nothing works: reports failed", async () => {
   };
   assert.equal(await shareOrCopy(item, { nav: {}, doc }), "failed");
 });
+
+// ── A picture with the text ──
+const file = { name: "bandwagon-eagles.png", type: "image/png" };
+
+test("shares the picture with the text and plain link when the browser can share files", async () => {
+  let got;
+  const nav = {
+    canShare: d => Array.isArray(d.files),
+    share: async d => {
+      got = d;
+    },
+  };
+  assert.equal(await shareOrCopy({ ...item, files: [file] }, { nav }), "shared");
+  assert.deepEqual(got, { title: "T", text: "Body", url: SITE_URL, files: [file] });
+});
+
+test("a browser that can't share files gets the text only", async () => {
+  let got;
+  const nav = {
+    canShare: d => !d.files,
+    share: async d => {
+      got = d;
+    },
+  };
+  assert.equal(await shareOrCopy({ ...item, files: [file] }, { nav }), "shared");
+  assert.deepEqual(got, { title: "T", text: "Body", url: SITE_URL });
+});
+
+test("a share menu with no canShare is never handed a picture it might refuse", async () => {
+  let got;
+  const nav = {
+    share: async d => {
+      got = d;
+    },
+  };
+  await shareOrCopy({ ...item, files: [file] }, { nav });
+  assert.equal(got.files, undefined);
+});
+
+test("if sharing the picture fails, the text is still copied (and closing the menu copies nothing)", async () => {
+  let copied;
+  const nav = {
+    canShare: () => true,
+    share: async () => {
+      throw Object.assign(new Error("x"), { name: "NotAllowedError" });
+    },
+    clipboard: {
+      writeText: async t => {
+        copied = t;
+      },
+    },
+  };
+  assert.equal(await shareOrCopy({ ...item, files: [file] }, { nav }), "copied");
+  assert.equal(copied, `Body\n${SITE_URL}`);
+});

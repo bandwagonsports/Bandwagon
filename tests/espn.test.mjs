@@ -66,6 +66,18 @@ test("upcoming game: no scores, no result", () => {
   assert.equal(g.oppScore, null);
 });
 
+test("preseason and spring training games are marked, regular and postseason games are not", () => {
+  const mark = seasonType => parseEvent(event({ seasonType, me: { score: "1" }, opp: { score: "0" } }), TEAM).preseason;
+  assert.equal(mark({ type: 1, name: "Preseason", abbreviation: "pre" }), true);
+  assert.equal(mark({ type: 1, name: "Spring Training", abbreviation: "pre" }), true);
+  assert.equal(mark({ name: "Preseason" }), true); // even if only the name is sent
+  assert.equal(mark({ type: 2, name: "Regular Season", abbreviation: "reg" }), false);
+  assert.equal(mark({ type: 3, name: "Postseason", abbreviation: "post" }), false);
+  assert.equal(mark({ type: 14308, name: "2026-27 English Premier League" }), false); // soccer: the season itself
+  assert.equal(mark({ type: 1, name: "Group Stage" }), false); // a small type number alone proves nothing
+  assert.equal(mark(undefined), false);
+});
+
 test("tied game (soccer draw) gives T", () => {
   const g = parseEvent(event({ me: { score: "1" }, opp: { score: "1" } }), TEAM);
   assert.equal(g.result, "T");

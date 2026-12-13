@@ -54,11 +54,14 @@ export const withLink = ({ text }, url = SITE_URL) => `${text}\n${url}`;
 
 /**
  * Share or copy. Resolves to "shared", "copied", "cancelled" (user closed the share menu) or "failed".
+ * `item.files` (a picture) is sent only when the browser says it can share them; otherwise it is the text as before.
  * `nav` and `doc` are only passed in tests.
  */
 export async function shareOrCopy(item, { nav = globalThis.navigator, doc = globalThis.document } = {}) {
   if (nav?.share) {
-    const data = { title: item.title, text: item.text, url: SITE_URL };
+    let data = { title: item.title, text: item.text, url: SITE_URL };
+    if (item.files?.length && nav.canShare && nav.canShare({ ...data, files: item.files }))
+      data = { ...data, files: item.files };
     if (!nav.canShare || nav.canShare(data)) {
       try {
         await nav.share(data);

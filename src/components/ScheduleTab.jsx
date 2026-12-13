@@ -254,7 +254,8 @@ export default function ScheduleTab({ team, tc, ta, scores, scoresLoading, score
                     aria-label={dayLabel}
                     aria-pressed={selDate === day}
                     style={{
-                      background: isT ? tc + "55" : selDate === day ? C.bgDeep : "transparent",
+                      // No team tint: the number and the result markers must stay readable for every team
+                      background: isT || selDate === day ? C.bgDeep : "transparent",
                       border: isT ? `1px solid ${C.gold}` : "1px solid transparent",
                     }}
                     onClick={() => setSelDate(selDate === day ? null : day)}

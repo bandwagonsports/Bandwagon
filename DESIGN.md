@@ -26,6 +26,8 @@ Rules in use:
 - Dark UI only. Text is `cream` or `dusty`; never the raw `red`/`blue` as text, use `redText`/`blueText`.
 - `ratingColor()` maps grade letters: A green, B blueText, C gold, anything else redText.
 - Team colors come from data. `readableOn(bg, fg)` nudges a team accent until it reaches 4.5:1 on its background. Always use it for team-colored text.
+- Decorative team color (card stripe, header line, "What You Missed" border) comes from `teamAccent(color, alternate)`: 3:1 on the dark surfaces, `dusty` when a team has no usable color. Team color never carries information by itself.
+- A team color behind text is a wash capped by contrast: `washFor` (card title strip) and `headerWashFor` (header tint). Team circles are never dimmed.
 - Surface depth comes from `bgDeep` (nav) < `bg` (page) < `bgCard` (raised), with a very faint SVG grain overlay (`GRAIN`, 3% opacity) on `.card`, `.chip`, `.trow`.
 - Borders are `dusty` at 13-27% alpha (`33`, `22`, `44` hex suffixes). Gold at ~53% alpha (`88`) marks highlighted panels and the toast.
 

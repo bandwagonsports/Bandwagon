@@ -1,5 +1,5 @@
 // One team's Home: What You Missed (AI recap), Up Next, and a Hot Takes preview.
-import { C, BODY_FONT, ratingColor, washFor, RED_PILL_BG } from "../theme";
+import { C, BODY_FONT, ratingColor, washFor, teamAccent, RED_PILL_BG } from "../theme";
 import { friendlyDate, gameTime, scoreLine, matchup, seasonNote } from "../utils";
 import { Shimmer, ShareButton } from "./common";
 import { recapShare, isShareable } from "../share";
@@ -23,7 +23,7 @@ export default function TeamHome({
     <div>
       {/* What You Missed */}
       <div className="ai" style={{ marginBottom: 12 }}>
-        <div className="card" style={{ border: `1px solid ${tc}55` }}>
+        <div className="card" style={{ border: `1px solid ${teamAccent(team.color, team.accent)}` }}>
           <div
             style={{
               padding: "11px 15px 8px",

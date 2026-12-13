@@ -1,6 +1,6 @@
 // "All" view: one card per team with record, last result and next game. Uses scores only (no AI), so it's quick.
 import { ChevronRight } from "lucide-react";
-import { C, BODY_FONT } from "../theme";
+import { C, BODY_FONT, teamAccent } from "../theme";
 import { sportLabel } from "../data";
 import { friendlyDate, gameTime, scoreLine, matchup, seasonNote } from "../utils";
 import { TeamMark, Shimmer } from "./common";
@@ -28,7 +28,11 @@ function TeamCard({ x, s, onOpen, now }) {
   const small = { fontSize: 12, color: C.dusty, fontFamily: BODY_FONT };
   const resultColor = r => (r === "W" ? C.green : r === "L" ? C.redText : C.gold);
   return (
-    <button className="card tcard" onClick={() => onOpen(x.key)} style={{ borderLeft: `4px solid ${x.t.color}` }}>
+    <button
+      className="card tcard"
+      onClick={() => onOpen(x.key)}
+      style={{ borderLeft: `4px solid ${teamAccent(x.t.color, x.t.accent)}` }}
+    >
       <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <TeamMark t={x.t} size={42} />
         <span style={{ flex: 1, minWidth: 0 }}>
